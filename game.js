@@ -1293,6 +1293,21 @@
   class Renderer {
     constructor(context) {
       this.context = context;
+      this.skyGradients = new WeakMap();
+      this.wallGradients = new WeakMap();
+      this.stoneGradients = new WeakMap();
+      this.dishGradient = null;
+    }
+
+    getSkyGradient(level) {
+      let gradient = this.skyGradients.get(level);
+      if (!gradient) {
+        gradient = this.context.createLinearGradient(0, 0, 0, HEIGHT);
+        gradient.addColorStop(0, level.sky[0]);
+        gradient.addColorStop(1, level.sky[1]);
+        this.skyGradients.set(level, gradient);
+      }
+      return gradient;
     }
 
     render(
@@ -1308,12 +1323,8 @@
       debugData,
     ) {
       const context = this.context;
-      const sky = context.createLinearGradient(0, 0, 0, HEIGHT);
-      sky.addColorStop(0, level.sky[0]);
-      sky.addColorStop(1, level.sky[1]);
-
       context.clearRect(0, 0, WIDTH, HEIGHT);
-      context.fillStyle = sky;
+      context.fillStyle = this.getSkyGradient(level);
       context.fillRect(0, 0, WIDTH, HEIGHT);
       this.drawAtmosphere(level, elapsedTime);
       this.drawHills(level);
@@ -1737,10 +1748,14 @@
     drawBumperWalls(level, elapsedTime, accent) {
       const context = this.context;
       level.bumperWalls.forEach((wall, index) => {
-        const gradient = context.createLinearGradient(wall.start.x, wall.start.y, wall.end.x, wall.end.y);
-        gradient.addColorStop(0, "#78847a");
-        gradient.addColorStop(0.48, accent);
-        gradient.addColorStop(1, "#66746f");
+        let gradient = this.wallGradients.get(wall);
+        if (!gradient) {
+          gradient = context.createLinearGradient(wall.start.x, wall.start.y, wall.end.x, wall.end.y);
+          gradient.addColorStop(0, "#78847a");
+          gradient.addColorStop(0.48, accent);
+          gradient.addColorStop(1, "#66746f");
+          this.wallGradients.set(wall, gradient);
+        }
 
         context.save();
         context.lineCap = "round";
@@ -2271,9 +2286,13 @@
     drawGardenDetails(level, elapsedTime) {
       const context = this.context;
       GARDEN_STONES.forEach((stone, index) => {
-        const gradient = context.createLinearGradient(stone.x, stone.y - stone.ry, stone.x, stone.y + stone.ry);
-        gradient.addColorStop(0, index % 2 ? "#a29b7f" : "#8e927f");
-        gradient.addColorStop(1, "#515c53");
+        let gradient = this.stoneGradients.get(stone);
+        if (!gradient) {
+          gradient = context.createLinearGradient(stone.x, stone.y - stone.ry, stone.x, stone.y + stone.ry);
+          gradient.addColorStop(0, index % 2 ? "#a29b7f" : "#8e927f");
+          gradient.addColorStop(1, "#515c53");
+          this.stoneGradients.set(stone, gradient);
+        }
         context.fillStyle = gradient;
         context.beginPath();
         context.ellipse(stone.x, stone.y, stone.rx, stone.ry, (index % 3 - 1) * 0.12, Math.PI, Math.PI * 2);
@@ -2545,10 +2564,13 @@
       context.save();
       context.translate(model.reflectorPivot.x, model.reflectorPivot.y);
       context.rotate(model.reflectorRotation);
-      const dishGradient = context.createLinearGradient(0, 0, 0, 29);
-      dishGradient.addColorStop(0, "#e5e3c9");
-      dishGradient.addColorStop(0.45, "#9ac1ba");
-      dishGradient.addColorStop(1, "#527c7e");
+      if (!this.dishGradient) {
+        this.dishGradient = context.createLinearGradient(0, 0, 0, 29);
+        this.dishGradient.addColorStop(0, "#e5e3c9");
+        this.dishGradient.addColorStop(0.45, "#9ac1ba");
+        this.dishGradient.addColorStop(1, "#527c7e");
+      }
+      const dishGradient = this.dishGradient;
       context.fillStyle = dishGradient;
       context.strokeStyle = "#e8d59b";
       context.lineWidth = 2;

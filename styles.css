@@ -24,6 +24,7 @@ body {
 
 .game-shell {
   width: min(100vw, 115vh, 1120px);
+  max-width: 100%;
   padding: clamp(12px, 3vw, 28px);
 }
 
@@ -54,6 +55,7 @@ body {
 
 canvas {
   display: block;
+  max-width: 100%;
   width: 100%;
   height: auto;
   aspect-ratio: 8 / 5;
@@ -64,6 +66,14 @@ canvas {
   border-radius: 12px;
   background: #172a2c;
   box-shadow: 0 24px 80px rgb(0 0 0 / 35%);
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+canvas:focus-visible {
+  outline: 2px solid #e5d79d;
+  outline-offset: 4px;
 }
 
 .page-note {
