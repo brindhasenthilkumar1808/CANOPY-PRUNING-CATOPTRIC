@@ -1800,22 +1800,33 @@
       state.pruneBursts.forEach((burst) => {
         const age = elapsedTime - burst.startedAt;
         const progress = Math.max(0, Math.min(1, age / 0.9));
+        const easeOut = 1 - (1 - progress) ** 3;
+        const arc = Math.sin(progress * Math.PI) * 9;
         context.save();
-        context.globalAlpha = 1 - progress;
+        context.globalAlpha = (1 - progress) * (1 - progress * 0.18);
         for (let index = 0; index < 8; index += 1) {
           const angle = index * Math.PI / 4 + burst.seed;
-          const distance = 8 + progress * 28;
+          const distance = 8 + easeOut * 28;
           const x = burst.x + Math.cos(angle) * distance;
-          const y = burst.y + Math.sin(angle) * distance - progress * 9;
+          const y = burst.y + Math.sin(angle) * distance - arc - progress * 9;
           context.fillStyle = index % 2 ? accent : "#b9d47e";
           context.beginPath();
-          context.ellipse(x, y, 3.5, 1.7, angle, 0, Math.PI * 2);
+          context.ellipse(
+            x,
+            y,
+            3.5 * (1 - progress * 0.3),
+            1.7 * (1 - progress * 0.2),
+            angle + progress * 2.4,
+            0,
+            Math.PI * 2,
+          );
           context.fill();
         }
+        context.globalAlpha *= 0.72;
         context.strokeStyle = accent;
         context.lineWidth = 2;
         context.beginPath();
-        context.arc(burst.x, burst.y, 7 + progress * 17, 0, Math.PI * 2);
+        context.arc(burst.x, burst.y, 7 + easeOut * 17, 0, Math.PI * 2);
         context.stroke();
         context.restore();
       });
