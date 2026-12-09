@@ -13,6 +13,7 @@
     { id: "east-branch-high", type: "bumper", prunable: true, start: { x: 752, y: 246 }, end: { x: 824, y: 223 } },
     { id: "center-branch", type: "bumper", prunable: true, start: { x: 448, y: 319 }, end: { x: 542, y: 289 } },
   ];
+  const STARTER_CANOPY_SURFACES = CANOPY_SURFACES.slice(1, 3);
 
   function loadSavedProgress() {
     try {
@@ -74,6 +75,8 @@
         "3  Let sunlight rebound from a gold wall to charge the node.",
       ],
       sun: { x: 760, y: 142 },
+      vehicleStart: { x: 540, y: 449 },
+      maxPrunes: 2,
       receivers: [
         { id: "sunwell", label: "Sunwell", x: 490, y: 250, radius: 14, chargeRate: 28, requiredCharge: 100 },
       ],
@@ -88,7 +91,7 @@
       ],
       hazards: [],
       foliage: ["#54784c", "#405f46", "#71915a"],
-      canopySurfaces: CANOPY_SURFACES,
+      canopySurfaces: STARTER_CANOPY_SURFACES,
     },
     {
       name: "Overgrowth Challenge",
@@ -104,6 +107,8 @@
         "Warning knots become solid while glowing; move clear before they erupt.",
       ],
       sun: { x: 752, y: 135 },
+      vehicleStart: { x: 610, y: 449 },
+      maxPrunes: 5,
       receivers: [
         { id: "moonwell", label: "Moonwell", x: 490, y: 250, radius: 14, chargeRate: 24, requiredCharge: 120 },
         { id: "west-bloom", label: "West bloom", x: 276, y: 274, radius: 13, chargeRate: 21, requiredCharge: 80 },
@@ -3515,6 +3520,12 @@
 
       const canopySurfaces = LEVELS[state.currentLevel].canopySurfaces || [];
       const pruned = state.prunedCanopies[state.currentLevel];
+      const maxPrunes = LEVELS[state.currentLevel].maxPrunes ?? canopySurfaces.length;
+      if (pruned.size >= maxPrunes) {
+        state.toolFeedback = "No pruning actions remain on this terrace";
+        state.toolFeedbackTime = 1.6;
+        return;
+      }
       for (let index = 0; index < canopySurfaces.length; index += 1) {
         const surface = canopySurfaces[index];
         if (pruned.has(surface.id) || !surface.prunable) {
@@ -3619,7 +3630,7 @@
         progress[receiverIndex].activatedAt = null;
       }
       this.stopEngineSound();
-      this.resetVehicle();
+      this.resetVehicle(LEVELS[index]);
       Object.assign(state.player, {
         x: 220,
         y: 438,
@@ -3644,9 +3655,10 @@
       this.startLevel(state.currentLevel);
     }
 
-    resetVehicle() {
+    resetVehicle(level = LEVELS[state.currentLevel]) {
+      const start = level.vehicleStart || { x: 540, y: 449 };
       Object.assign(state.vehicle, {
-        position: { x: 540, y: 449 },
+        position: { x: start.x, y: start.y },
         velocity: { x: 0, y: 0 },
         acceleration: { x: 0, y: 0 },
         throttleInput: 0,
