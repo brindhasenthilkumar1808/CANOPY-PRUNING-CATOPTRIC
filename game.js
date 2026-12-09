@@ -26,6 +26,7 @@
           completedObjectives: LEVELS.map(() => []),
           muted: false,
           audioVolume: 0.72,
+          musicEnabled: true,
         };
       }
 
@@ -56,6 +57,7 @@
         audioVolume: Number.isFinite(parsed.audioVolume)
           ? Math.max(0, Math.min(1, parsed.audioVolume))
           : 0.72,
+        musicEnabled: typeof parsed.musicEnabled === "boolean" ? parsed.musicEnabled : true,
       };
     } catch (error) {
       console.warn("Could not read saved game progress; starting with defaults.", error);
@@ -66,6 +68,7 @@
         completedObjectives: LEVELS.map(() => []),
         muted: false,
         audioVolume: 0.72,
+        musicEnabled: true,
       };
     }
   }
@@ -81,6 +84,7 @@
           completedObjectives: state.completedObjectives,
           muted: state.muted,
           audioVolume: state.audioVolume,
+          musicEnabled: state.musicEnabled,
         }),
       );
     } catch (error) {
@@ -222,6 +226,7 @@
     completedObjectives: savedProgress.completedObjectives,
     muted: savedProgress.muted,
     audioVolume: savedProgress.audioVolume,
+    musicEnabled: savedProgress.musicEnabled,
     debugCollisions: false,
     receiverProgress: LEVELS.map((level) =>
       level.receivers.map((receiver) => ({
@@ -367,6 +372,10 @@
       this.engineGain = null;
       this.ambientGain = null;
       this.ambientNodes = [];
+      this.musicGain = null;
+      this.musicTimer = null;
+      this.musicStep = 0;
+      this.musicEnabled = true;
       this.muted = false;
       this.volume = 0.72;
     }
@@ -384,6 +393,7 @@
       this.masterGain.gain.value = this.muted ? 0 : this.volume;
       this.masterGain.connect(this.context.destination);
       this.startAmbient(this.context);
+      this.startMusic(this.context);
       return this.context;
     }
 
@@ -423,6 +433,35 @@
       rustleGain.connect(this.ambientGain);
       rustle.start();
       this.ambientNodes.push(breeze, rustle);
+    }
+
+    startMusic(context) {
+      if (this.musicGain) {
+        return;
+      }
+      this.musicGain = context.createGain();
+      this.musicGain.gain.value = this.musicEnabled ? 0.42 : 0;
+      this.musicGain.connect(this.masterGain);
+      const melody = [293.66, 349.23, 440, 523.25, 440, 392, 329.63, 392];
+      this.musicTimer = window.setInterval(() => {
+        if (!this.musicEnabled || context.state !== "running") {
+          return;
+        }
+
+        const now = context.currentTime;
+        const oscillator = context.createOscillator();
+        const envelope = context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(melody[this.musicStep % melody.length], now);
+        envelope.gain.setValueAtTime(0.0001, now);
+        envelope.gain.linearRampToValueAtTime(0.12, now + 0.035);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+        oscillator.connect(envelope);
+        envelope.connect(this.musicGain);
+        oscillator.start(now);
+        oscillator.stop(now + 0.74);
+        this.musicStep += 1;
+      }, 900);
     }
 
     tone(frequency, duration, waveform = "sine", volume = 0.09, delay = 0, pan = 0) {
@@ -524,6 +563,17 @@
           this.muted ? 0 : this.volume,
           context.currentTime,
           0.03,
+        );
+      }
+    }
+
+    setMusicEnabled(enabled) {
+      this.musicEnabled = enabled;
+      if (this.context && this.musicGain) {
+        this.musicGain.gain.setTargetAtTime(
+          enabled ? 0.42 : 0,
+          this.context.currentTime,
+          0.12,
         );
       }
     }
@@ -3255,6 +3305,11 @@
           context.textAlign = "center";
           context.font = "14px Trebuchet MS, sans-serif";
           context.fillText(state.muted ? "Sound is muted" : "Sound is on", 480, 226);
+          context.fillText(
+            state.musicEnabled ? "Background music is on" : "Background music is off",
+            480,
+            250,
+          );
           context.fillText(`MASTER VOLUME  ${Math.round(state.audioVolume * 100)}%`, 480, 294);
           context.fillStyle = "rgba(220, 226, 202, 0.2)";
           context.beginPath();
@@ -3272,6 +3327,15 @@
           this.addHitRegion("volume", 320, 295, 320, 42);
           this.drawButton("toggle-mute", state.muted ? "UNMUTE" : "MUTE", 365, 355, 110, 44, pointer);
           this.drawButton("back", "BACK TO MENU", 485, 355, 150, 44, pointer);
+          this.drawButton(
+            "toggle-music",
+            state.musicEnabled ? "BACKGROUND MUSIC: ON" : "BACKGROUND MUSIC: OFF",
+            365,
+            407,
+            270,
+            40,
+            pointer,
+          );
         } else {
           this.drawModal("Leave the garden?", "Your progress is safely stored in this browser.", 240, 175, 480, 250);
           context.save();
@@ -3483,6 +3547,7 @@
       this.audio = new AudioSystem();
       this.audio.muted = state.muted;
       this.audio.volume = state.audioVolume;
+      this.audio.setMusicEnabled(state.musicEnabled);
       this.opticalScene = this.optics.getScene(LEVELS[0], this.vehicle);
       this.previousBumperSignature = "";
       this.previousHazardStates = [];
@@ -3501,6 +3566,12 @@
       window.addEventListener("resize", this.resizeCanvas);
       document.addEventListener("visibilitychange", this.onVisibilityChange);
       this.canvas.addEventListener("pointerdown", (event) => {
+        if (state.gameState === "MENU" || state.gameState === "LEVEL_SELECT") {
+          const context = this.audio.ensureContext();
+          if (context && context.state === "suspended") {
+            context.resume();
+          }
+        }
         if (state.gameState !== "PLAYING" && state.gameState !== "PAUSED") {
           return;
         }
@@ -3718,6 +3789,8 @@
         this.setAudioVolume((position.x - region.x) / region.width);
       } else if (action === "toggle-mute") {
         this.toggleMute();
+      } else if (action === "toggle-music") {
+        this.toggleMusic();
       } else if (action === "resume") {
         state.pausedByVisibility = false;
         this.transitionTo("PLAYING");
@@ -4048,6 +4121,12 @@
     toggleMute() {
       state.muted = !state.muted;
       this.audio.setMuted(state.muted);
+      saveProgress();
+    }
+
+    toggleMusic() {
+      state.musicEnabled = !state.musicEnabled;
+      this.audio.setMusicEnabled(state.musicEnabled);
       saveProgress();
     }
 
