@@ -1176,9 +1176,11 @@
       context.fillRect(0, 0, WIDTH, HEIGHT);
       this.drawAtmosphere(level, elapsedTime);
       this.drawHills(level);
+      this.drawCanopyLayers(level, elapsedTime);
       this.drawSun(scene.source, level.accent, level.night);
       this.drawSunParticles(scene.source, level.accent, elapsedTime);
       this.drawDistantGarden(level, elapsedTime);
+      this.drawGardenMist(level, elapsedTime);
       this.drawTerraces(level);
       this.drawBonsai(level, BONSAI_TREES[0], elapsedTime);
       this.drawBonsai(level, BONSAI_TREES[1], elapsedTime);
@@ -1194,6 +1196,7 @@
       this.drawCollisionFlash(vehicle.state.position.y, collisionFlash, collisionFlashX, level.accent);
       this.drawPlayer(player);
       this.drawFireflies(level, elapsedTime);
+      this.drawForegroundFoliage(level, elapsedTime);
       if (debugData) {
         this.drawCollisionDebug(debugData, level);
       }
@@ -1224,6 +1227,19 @@
       context.fillStyle = glow;
       context.fillRect(0, 0, WIDTH, HEIGHT);
 
+      context.save();
+      context.globalAlpha = level.night ? 0.22 : 0.34;
+      context.strokeStyle = level.night ? "#91b7b8" : "#f4d99a";
+      context.lineWidth = 1;
+      for (let index = 0; index < 8; index += 1) {
+        const x = 80 + index * 132 + Math.sin(elapsedTime * 0.12 + index) * 10;
+        context.beginPath();
+        context.moveTo(x, 0);
+        context.bezierCurveTo(x - 9, 58, x + 12, 102, x - 4, 164);
+        context.stroke();
+      }
+      context.restore();
+
       if (level.night) {
         context.save();
         context.fillStyle = "rgba(225, 238, 223, 0.72)";
@@ -1250,6 +1266,66 @@
         }
         context.restore();
       }
+    }
+
+    drawCanopyLayers(level, elapsedTime) {
+      const context = this.context;
+      const dark = level.night ? "#172c35" : "#183d38";
+      const mid = level.night ? "rgba(31, 61, 65, 0.82)" : "rgba(32, 79, 57, 0.84)";
+      const light = level.night ? "rgba(76, 113, 105, 0.42)" : "rgba(99, 139, 77, 0.48)";
+
+      context.save();
+      context.fillStyle = dark;
+      context.beginPath();
+      context.moveTo(0, 0);
+      context.lineTo(WIDTH, 0);
+      context.lineTo(WIDTH, 78);
+      for (let index = 10; index >= 0; index -= 1) {
+        const x = index * 96;
+        const radius = 48 + (index % 3) * 10;
+        const y = 67 + Math.sin(index * 1.6) * 12;
+        context.arc(x, y, radius, 0, Math.PI * 2);
+      }
+      context.lineTo(0, 0);
+      context.fill();
+
+      context.fillStyle = mid;
+      context.beginPath();
+      context.moveTo(0, 96);
+      context.bezierCurveTo(146, 74, 246, 121, 368, 89);
+      context.bezierCurveTo(540, 44, 646, 114, 786, 82);
+      context.bezierCurveTo(866, 63, 916, 82, WIDTH, 69);
+      context.lineTo(WIDTH, 155);
+      context.lineTo(0, 155);
+      context.closePath();
+      context.fill();
+
+      context.fillStyle = light;
+      for (let index = 0; index < 18; index += 1) {
+        const x = -26 + index * 61;
+        const y = 118 + Math.sin(index * 1.7) * 18 + Math.sin(elapsedTime * 0.18 + index) * 2;
+        context.beginPath();
+        context.ellipse(x, y, 34 + (index % 4) * 7, 15 + (index % 3) * 4, -0.2, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
+    }
+
+    drawGardenMist(level, elapsedTime) {
+      const context = this.context;
+      context.save();
+      context.globalCompositeOperation = "screen";
+      for (let index = 0; index < 4; index += 1) {
+        const drift = Math.sin(elapsedTime * 0.16 + index * 1.9) * 34;
+        const x = 170 + index * 220 + drift;
+        const y = 292 + Math.sin(index * 2.2) * 22;
+        const mist = context.createRadialGradient(x, y, 0, x, y, 118);
+        mist.addColorStop(0, level.night ? "rgba(135, 188, 186, 0.09)" : "rgba(238, 226, 165, 0.10)");
+        mist.addColorStop(1, "rgba(255, 255, 255, 0)");
+        context.fillStyle = mist;
+        context.fillRect(x - 120, y - 48, 240, 96);
+      }
+      context.restore();
     }
 
     drawHills(level) {
@@ -1786,6 +1862,60 @@
       context.bezierCurveTo(249, 443, 353, 457, 477, 447);
       context.bezierCurveTo(625, 436, 730, 454, 899, 443);
       context.stroke();
+    }
+
+    drawForegroundFoliage(level, elapsedTime) {
+      const context = this.context;
+      context.save();
+      context.lineCap = "round";
+
+      const tufts = [
+        [26, 536, 1.15], [82, 548, 0.84], [238, 552, 0.74], [314, 545, 0.92],
+        [686, 548, 0.8], [758, 541, 1.08], [878, 547, 0.88], [936, 532, 1.2],
+      ];
+      tufts.forEach(([x, y, scale], index) => {
+        const sway = Math.sin(elapsedTime * 1.1 + index * 1.8) * 4;
+        context.strokeStyle = level.night ? "#263f3b" : "#31583d";
+        context.lineWidth = 2.5 * scale;
+        for (let blade = -2; blade <= 2; blade += 1) {
+          context.beginPath();
+          context.moveTo(x, y);
+          context.quadraticCurveTo(
+            x + blade * 8 + sway,
+            y - 17 * scale,
+            x + blade * 14 + sway * 1.4,
+            y - (30 + Math.abs(blade) * 5) * scale,
+          );
+          context.stroke();
+        }
+      });
+
+      const leaves = [
+        [48, 166, 0.8], [92, 204, 0.6], [910, 158, 0.75], [864, 190, 0.6],
+        [18, 292, 0.55], [946, 284, 0.62], [127, 522, 0.45], [830, 519, 0.48],
+      ];
+      leaves.forEach(([x, y, scale], index) => {
+        const drift = Math.sin(elapsedTime * (0.45 + index * 0.02) + index) * 7;
+        const angle = Math.sin(elapsedTime * 0.35 + index) * 0.18;
+        context.save();
+        context.translate(x + drift, y);
+        context.rotate(angle);
+        context.fillStyle = level.foliage[index % level.foliage.length];
+        context.globalAlpha = 0.72;
+        context.beginPath();
+        context.moveTo(0, 0);
+        context.bezierCurveTo(14 * scale, -16 * scale, 26 * scale, -8 * scale, 20 * scale, 5 * scale);
+        context.bezierCurveTo(12 * scale, 12 * scale, 5 * scale, 9 * scale, 0, 0);
+        context.fill();
+        context.strokeStyle = "rgba(237, 223, 157, 0.28)";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(2, 0);
+        context.lineTo(17 * scale, -2 * scale);
+        context.stroke();
+        context.restore();
+      });
+      context.restore();
     }
 
     drawBranchKnots(hazards, elapsedTime, accent) {
