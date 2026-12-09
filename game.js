@@ -210,6 +210,9 @@
       reflectorLocked: false,
       reflectorPivot: { x: 13, y: -31 },
     },
+    activeTool: "reflector",
+    toolFeedback: "",
+    toolFeedbackTime: 0,
   };
 
   const GAMEPLAY_KEYS = new Set([
@@ -1218,6 +1221,45 @@
       context.beginPath();
       context.arc(x, y, 13 + (1 - intensity) * 16, 0, Math.PI * 2);
       context.stroke();
+      context.restore();
+    }
+
+    drawInteractionOverlay(level, pointerPosition, activeTool, vehicle, hazards, elapsedTime) {
+      const context = this.context;
+      const pivot = vehicle.getPivotPosition();
+      const focus = activeTool === "reflector" ? pivot : pointerPosition;
+      if (!focus) {
+        return;
+      }
+      context.save();
+      context.globalAlpha = 0.8;
+      context.strokeStyle = activeTool === "reflector" ? level.accent : "#e9b875";
+      context.lineWidth = 1.2;
+      context.setLineDash([4, 4]);
+      context.beginPath();
+      context.arc(focus.x, focus.y, activeTool === "reflector" ? 29 : 18, 0, Math.PI * 2);
+      context.stroke();
+      context.setLineDash([]);
+      context.beginPath();
+      context.moveTo(focus.x - 7, focus.y);
+      context.lineTo(focus.x + 7, focus.y);
+      context.moveTo(focus.x, focus.y - 7);
+      context.lineTo(focus.x, focus.y + 7);
+      context.stroke();
+
+      if (activeTool === "pruner") {
+        hazards.forEach((hazard) => {
+          if (hazard.state !== "warning") {
+            return;
+          }
+          const hover = pointerPosition && Math.hypot(pointerPosition.x - hazard.x, pointerPosition.y - hazard.y) < hazard.radius + 24;
+          context.globalAlpha = hover ? 0.95 : 0.5;
+          context.strokeStyle = hover ? "#ffe3a0" : "#e9b875";
+          context.beginPath();
+          context.arc(hazard.x, hazard.y, hazard.radius + (hover ? 17 : 12), 0, Math.PI * 2);
+          context.stroke();
+        });
+      }
       context.restore();
     }
 
@@ -2256,7 +2298,18 @@
       this.hitRegionCount = 0;
     }
 
-    renderGameplay(level, levelIndex, vehicle, receiverProgress, hazards, levelTime, muted) {
+    renderGameplay(
+      level,
+      levelIndex,
+      vehicle,
+      receiverProgress,
+      hazards,
+      levelTime,
+      muted,
+      activeTool,
+      toolFeedback,
+      toolFeedbackTime,
+    ) {
       const context = this.context;
       this.hitRegionCount = 0;
       context.save();
@@ -2375,6 +2428,20 @@
         : hasWarningHazard ? "KNOT WARNING — REPOSITION" : "ROUTE THE BEAM VIA A WALL";
       context.fillStyle = hasActiveHazard || hasWarningHazard ? "#ffac86" : "#b8cdb5";
       context.fillText(hazardStatus, 668, objectiveY + 17);
+      context.fillStyle = "rgba(221, 229, 205, 0.12)";
+      context.fillRect(668, 169, 252, 1);
+      context.font = "600 10px Trebuchet MS, sans-serif";
+      context.fillStyle = activeTool === "reflector" ? level.accent : "#bfc9b3";
+      context.fillText("1  REFLECTOR", 668, 182);
+      context.fillStyle = activeTool === "pruner" ? "#e9b875" : "#bfc9b3";
+      context.fillText("2  PRUNER", 772, 182);
+      if (toolFeedbackTime > 0 && toolFeedback) {
+        context.textAlign = "right";
+        context.globalAlpha = Math.min(1, toolFeedbackTime * 2);
+        context.fillStyle = "#f3efd8";
+        context.font = "10px Trebuchet MS, sans-serif";
+        context.fillText(toolFeedback, 920, 205);
+      }
       context.textAlign = "right";
       context.fillStyle = state.debugCollisions ? "#ff8be6" : "rgba(0,0,0,0)";
       context.fillText(state.debugCollisions ? "DEBUG" : "", 920, objectiveY + 17);
@@ -2802,10 +2869,14 @@
       state.transitionAlpha = Math.min(1, state.transitionAlpha + deltaTime * 3);
       const pressed = this.input.consumePressed();
       const click = this.input.consumeClick();
+      const wasPlaying = state.gameState === "PLAYING";
       if (click) {
         const hit = this.hud.getHitAt(click);
         if (hit) {
           this.handleMenuAction(hit.id, click, hit);
+        }
+        if (wasPlaying && !hit) {
+          this.interactAt(click);
         }
       }
       if (pressed.has("KeyM")) {
@@ -2830,6 +2901,16 @@
         if (state.vehicle.reflectorLocked) {
           state.vehicle.targetReflectorRotation = state.vehicle.reflectorRotation;
         }
+      }
+      if (pressed.has("Digit1")) {
+        state.activeTool = "reflector";
+        state.toolFeedback = "Reflector selected — move the mouse to aim";
+        state.toolFeedbackTime = 2.4;
+      }
+      if (pressed.has("Digit2")) {
+        state.activeTool = "pruner";
+        state.toolFeedback = "Pruning shears selected — click a warning knot";
+        state.toolFeedbackTime = 2.4;
       }
       this.updateGameplay(deltaTime);
     }
@@ -2947,6 +3028,7 @@
     }
 
     updateGameplay(deltaTime) {
+      state.toolFeedbackTime = Math.max(0, state.toolFeedbackTime - deltaTime);
       state.collisionFlash = Math.max(0, state.collisionFlash - deltaTime * 2.8);
       this.vehicle.aimAt(this.input.pointerPosition);
       this.physics.update(state.player, deltaTime);
@@ -3041,6 +3123,41 @@
       if (allCharged) {
         this.finish("victory");
       }
+    }
+
+    interactAt(position) {
+      if (state.activeTool === "reflector") {
+        const pivot = this.vehicle.getPivotPosition();
+        if (Math.hypot(position.x - pivot.x, position.y - pivot.y) < 48) {
+          state.vehicle.reflectorLocked = !state.vehicle.reflectorLocked;
+          state.vehicle.targetReflectorRotation = state.vehicle.reflectorRotation;
+          state.toolFeedback = state.vehicle.reflectorLocked
+            ? "Reflector angle locked"
+            : "Reflector angle unlocked";
+          state.toolFeedbackTime = 1.8;
+        }
+        return;
+      }
+
+      const hazards = this.hazards || [];
+      for (let index = 0; index < hazards.length; index += 1) {
+        const hazard = hazards[index];
+        if (hazard.state !== "warning") {
+          continue;
+        }
+        if (Math.hypot(position.x - hazard.x, position.y - hazard.y) <= hazard.radius + 24) {
+          const source = LEVELS[state.currentLevel].hazards[index];
+          this.hazardManager.levelTimes[state.currentLevel] =
+            (1 - source.phaseOffset + source.period) % source.period;
+          this.hazards = this.hazardManager.update(state.currentLevel, 0);
+          this.updateCollisionList();
+          state.toolFeedback = "Knot pruned — path is clear";
+          state.toolFeedbackTime = 2;
+          return;
+        }
+      }
+      state.toolFeedback = "Aim at a glowing warning knot to prune it";
+      state.toolFeedbackTime = 1.6;
     }
 
     updateCollisionList() {
@@ -3208,6 +3325,14 @@
         state.collisionFlashX,
         debugData,
       );
+      this.renderer.drawInteractionOverlay(
+        level,
+        this.input.pointerPosition,
+        state.activeTool,
+        this.vehicle,
+        this.hazards,
+        state.elapsedTime,
+      );
 
       if (state.gameState === "PLAYING" || state.gameState === "PAUSED") {
         this.hud.renderGameplay(
@@ -3218,6 +3343,9 @@
           this.hazards,
           state.levelTime,
           state.muted,
+          state.activeTool,
+          state.toolFeedback,
+          state.toolFeedbackTime,
         );
       }
       this.hud.renderMenu(this.input.pointerPosition);
