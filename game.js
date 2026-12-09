@@ -590,6 +590,7 @@
         receivers: level.receivers,
         segments: trace.segments,
         reflections: trace.reflections,
+        mirrorReflection: trace.reflections.find((reflection) => reflection.surfaceIndex === 0) || null,
         blockerImpacts: trace.blockerImpacts,
         receiverHits: trace.receiverHits,
         bumperBounces: trace.bumperBounces,
@@ -1194,6 +1195,7 @@
       this.drawReflectiveObjectMarkers(level, elapsedTime, level.accent);
       this.drawBeamBlockers(level);
       this.drawBeam(scene, elapsedTime);
+      this.drawMirrorReflection(scene, elapsedTime, level.accent);
       this.drawWallImpacts(scene, elapsedTime, level.accent);
       this.drawTargetBeds(level.receivers, receiverProgress, elapsedTime, level.accent);
       this.drawReceivers(level.receivers, receiverProgress, scene, elapsedTime, level.accent);
@@ -1703,6 +1705,50 @@
         context.fill();
         context.restore();
       });
+    }
+
+    drawMirrorReflection(scene, elapsedTime, accent) {
+      const reflection = scene.mirrorReflection;
+      if (!reflection) {
+        return;
+      }
+      const context = this.context;
+      const pulse = 0.7 + Math.sin(elapsedTime * 6) * 0.2;
+      const point = reflection.point;
+      const normal = reflection.normal;
+      const outgoing = reflection.outgoing;
+      context.save();
+      context.globalAlpha = 0.6 + pulse * 0.25;
+      context.fillStyle = "#fff4be";
+      context.shadowColor = accent;
+      context.shadowBlur = 14;
+      context.beginPath();
+      context.arc(point.x, point.y, 3 + pulse, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+
+      context.globalAlpha = 0.34;
+      context.strokeStyle = "#fff1bd";
+      context.lineWidth = 1;
+      context.setLineDash([3, 4]);
+      context.beginPath();
+      context.moveTo(point.x, point.y);
+      context.lineTo(point.x + normal.x * 24, point.y + normal.y * 24);
+      context.stroke();
+      context.setLineDash([]);
+
+      context.globalAlpha = 0.82;
+      context.strokeStyle = accent;
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.moveTo(point.x, point.y);
+      context.lineTo(point.x + outgoing.x * 31, point.y + outgoing.y * 31);
+      context.stroke();
+      context.fillStyle = accent;
+      context.beginPath();
+      context.arc(point.x + outgoing.x * 31, point.y + outgoing.y * 31, 2, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
     }
 
     drawReceivers(receivers, progress, scene, elapsedTime, accent) {
