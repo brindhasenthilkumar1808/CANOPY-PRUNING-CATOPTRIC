@@ -18,15 +18,18 @@
         id="game-canvas"
         width="960"
         height="600"
-        aria-label="Canopy-Pruning Catoptric game scene"
-        aria-describedby="game-description"
-        aria-keyshortcuts="W A S D ArrowUp ArrowLeft ArrowDown ArrowRight Space P R 1 2 M"
+        aria-label="Canopy-Pruning Catoptric interactive game"
+        aria-describedby="game-description game-controls"
+        aria-keyshortcuts="W A S D ArrowUp ArrowLeft ArrowDown ArrowRight Space P R 1 2 M Enter Escape"
+        aria-roledescription="game"
         tabindex="0"
-        role="img"
+        role="application"
       >
         Your browser does not support HTML5 Canvas.
       </canvas>
-      <p id="game-description" class="page-note">Route the sunlight. Restore the garden. Use the keyboard and pointer to play.</p>
+      <p id="game-description" class="page-note">Route sunlight to restore the garden. Use the keyboard and pointer to play.</p>
+      <p id="game-controls" class="visually-hidden">Drive with W, S, or the arrow keys. Aim with the mouse. Press 1 to select the reflector, 2 to prune, Space to lock the mirror, P or Escape to pause, R to restart, and M to mute.</p>
+      <div id="game-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
     </main>
   </body>
 </html>

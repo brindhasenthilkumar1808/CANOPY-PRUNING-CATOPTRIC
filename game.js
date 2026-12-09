@@ -314,6 +314,7 @@
       canvas.addEventListener("pointerdown", (event) => {
         this.updatePointerPosition(event);
         this.clickPosition = this.pointerPosition;
+        canvas.focus();
       });
       window.addEventListener("blur", () => {
         this.pressed.clear();
@@ -3522,6 +3523,11 @@
   class Game {
     constructor(canvas) {
       this.canvas = canvas;
+      this.statusElement = document.getElementById("game-status");
+      if (!this.statusElement) {
+        throw new Error('Required accessibility status region "#game-status" was not found.');
+      }
+      this.lastAccessibleStatus = "";
       this.context = canvas.getContext("2d");
       this.input = new Input(canvas);
       this.player = new Player(state.player);
@@ -4143,6 +4149,43 @@
       }
     }
 
+    updateAccessibleStatus() {
+      let message;
+      if (state.gameState === "MENU") {
+        message = state.menuPanel === "main"
+          ? "Main menu. Press Enter to play, or use the pointer to choose a level, read the controls, or change audio settings."
+          : state.menuPanel === "instructions"
+            ? "Controls and instructions. Press Escape or select Back to return to the menu."
+            : state.menuPanel === "audio"
+              ? `Audio settings. Sound is ${state.muted ? "muted" : "on"}; background music is ${state.musicEnabled ? "on" : "off"}; volume is ${Math.round(state.audioVolume * 100)} percent.`
+              : "Exit confirmation. Close this tab when ready, or return to the menu.";
+      } else if (state.gameState === "LEVEL_SELECT") {
+        message = `Level selection. Terrace ${state.selectedLevel + 1} is selected. Use Left and Right to choose an unlocked terrace, Enter to begin, or Escape to return.`;
+      } else if (state.gameState === "PLAYING") {
+        const progress = state.receiverProgress[state.currentLevel];
+        const activated = progress.filter((receiver) => receiver.activated).length;
+        const tool = state.activeTool === "reflector" ? "reflector" : "pruning";
+        message = `${this.levelManager.currentLevel.name}. ${activated} of ${progress.length} light targets activated. ${tool} tool selected. Press P or Escape to pause.`;
+      } else if (state.gameState === "PAUSED") {
+        message = state.pausedByVisibility
+          ? "Game paused because this tab was hidden. Press Enter or select Resume to continue."
+          : "Game paused. Press P, Escape, Enter, or select Resume to continue.";
+      } else if (state.gameState === "LEVEL_COMPLETE") {
+        message = `${this.levelManager.currentLevel.name} restored. Press Enter or select Continue to start the next terrace.`;
+      } else if (state.gameState === "GAME_COMPLETE") {
+        message = "Garden restored. All light targets are active. Select Return to Menu to play again.";
+      } else {
+        message = state.outcome === "timeout"
+          ? "Time ran out. Select Try Again to restart this terrace, or Return to Menu."
+          : "An active branch knot stopped the cart. Select Try Again to restart this terrace, or Return to Menu.";
+      }
+
+      if (message !== this.lastAccessibleStatus) {
+        this.statusElement.textContent = message;
+        this.lastAccessibleStatus = message;
+      }
+    }
+
     render() {
       const level = this.levelManager.currentLevel;
       const receiverProgress = state.receiverProgress[state.currentLevel];
@@ -4192,6 +4235,7 @@
         );
       }
       this.hud.renderMenu(this.input.pointerPosition);
+      this.updateAccessibleStatus();
 
       if (state.transitionAlpha < 1) {
         this.context.save();
