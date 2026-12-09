@@ -329,6 +329,8 @@
       this.masterGain = null;
       this.engineOscillator = null;
       this.engineGain = null;
+      this.ambientGain = null;
+      this.ambientNodes = [];
       this.muted = false;
       this.volume = 0.72;
     }
@@ -345,7 +347,46 @@
       this.masterGain = this.context.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.volume;
       this.masterGain.connect(this.context.destination);
+      this.startAmbient(this.context);
       return this.context;
+    }
+
+    startAmbient(context) {
+      if (this.ambientGain) {
+        return;
+      }
+      this.ambientGain = context.createGain();
+      this.ambientGain.gain.value = 0.42;
+      this.ambientGain.connect(this.masterGain);
+
+      const breeze = context.createOscillator();
+      const breezeGain = context.createGain();
+      breeze.type = "sine";
+      breeze.frequency.value = 0.18;
+      breezeGain.gain.value = 0.018;
+      breeze.connect(breezeGain);
+      breezeGain.connect(this.ambientGain);
+      breeze.start();
+
+      const rustleBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+      const rustleData = rustleBuffer.getChannelData(0);
+      for (let index = 0; index < rustleData.length; index += 1) {
+        rustleData[index] = (Math.random() * 2 - 1) * 0.28;
+      }
+      const rustle = context.createBufferSource();
+      const rustleFilter = context.createBiquadFilter();
+      const rustleGain = context.createGain();
+      rustle.loop = true;
+      rustleFilter.type = "lowpass";
+      rustleFilter.frequency.value = 720;
+      rustleFilter.Q.value = 0.6;
+      rustleGain.gain.value = 0.018;
+      rustle.buffer = rustleBuffer;
+      rustle.connect(rustleFilter);
+      rustleFilter.connect(rustleGain);
+      rustleGain.connect(this.ambientGain);
+      rustle.start();
+      this.ambientNodes.push(breeze, rustle);
     }
 
     tone(frequency, duration, waveform = "sine", volume = 0.09, delay = 0) {
@@ -375,7 +416,9 @@
         reflector: [[720, 0.045, "triangle", 0.035]],
         reflection: [[390, 0.07, "triangle", 0.055], [560, 0.055, "sine", 0.035, 0.04]],
         charge: [[880, 0.04, "sine", 0.025]],
+        prune: [[180, 0.06, "triangle", 0.04], [520, 0.1, "sine", 0.045, 0.045]],
         activation: [[659, 0.12, "sine", 0.07], [988, 0.18, "sine", 0.06, 0.1]],
+        "level-start": [[392, 0.1, "sine", 0.035], [587, 0.16, "sine", 0.04, 0.1]],
         warning: [[220, 0.16, "square", 0.035]],
         failure: [[220, 0.22, "triangle", 0.07], [146, 0.34, "sine", 0.07, 0.18]],
         victory: [[523, 0.14, "sine", 0.065], [659, 0.14, "sine", 0.065, 0.13], [784, 0.14, "sine", 0.065, 0.26], [1047, 0.3, "sine", 0.07, 0.39]],
@@ -3473,6 +3516,7 @@
           });
           state.score += 100;
           this.opticalScene = this.optics.getScene(LEVELS[state.currentLevel], this.vehicle);
+          this.audio.play("prune");
           state.toolFeedback = `${surface.type === "bumper" ? "Reflective" : "Blocking"} branch pruned`;
           state.toolFeedbackTime = 2;
           return;
@@ -3491,6 +3535,7 @@
             (1 - source.phaseOffset + source.period) % source.period;
           this.hazards = this.hazardManager.update(state.currentLevel, 0);
           this.updateCollisionList();
+          this.audio.play("prune");
           state.toolFeedback = "Knot pruned — path is clear";
           state.toolFeedbackTime = 2;
           return;
@@ -3569,6 +3614,7 @@
       state.collisionFlashX = state.vehicle.position.x;
       this.lastFrameTime = 0;
       this.transitionTo("PLAYING");
+      this.audio.play("level-start");
     }
 
     restart() {
