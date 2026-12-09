@@ -1310,6 +1310,13 @@
       return gradient;
     }
 
+    getWindAt(elapsedTime, x) {
+      return (
+        Math.sin(elapsedTime * 0.42 + x * 0.006) * 0.65 +
+        Math.sin(elapsedTime * 0.19 + x * 0.011) * 0.35
+      );
+    }
+
     render(
       level,
       player,
@@ -1359,6 +1366,7 @@
       this.drawPlayer(player);
       this.drawFireflies(level, elapsedTime);
       this.drawLightDust(level, elapsedTime);
+      this.drawWindborneLeaves(level, elapsedTime);
       this.drawForegroundFoliage(level, elapsedTime);
       if (debugData) {
         this.drawCollisionDebug(debugData, level);
@@ -1532,7 +1540,8 @@
       context.fillStyle = light;
       for (let index = 0; index < 18; index += 1) {
         const x = -26 + index * 61;
-        const y = 118 + Math.sin(index * 1.7) * 18 + Math.sin(elapsedTime * 0.18 + index) * 2;
+        const wind = this.getWindAt(elapsedTime, x);
+        const y = 118 + Math.sin(index * 1.7) * 18 + wind * 2.6;
         context.beginPath();
         context.ellipse(x, y, 34 + (index % 4) * 7, 15 + (index % 3) * 4, -0.2, 0, Math.PI * 2);
         context.fill();
@@ -2285,7 +2294,7 @@
 
       BONSAI_TREES.forEach((tree, index) => {
         const sunOffset = Math.max(-92, Math.min(92, (tree.x - source.x) * 0.16));
-        const windSway = Math.sin(elapsedTime * 0.3 + index * 1.8) * 2.5;
+        const windSway = this.getWindAt(elapsedTime, tree.x + index * 73) * 2.5;
         const shadowX = tree.x + sunOffset + windSway;
         const shadowY = tree.y + 2;
         context.beginPath();
@@ -2343,8 +2352,9 @@
       context.stroke();
 
       BONSAI_PADS.forEach((pad, index) => {
-        const sway = Math.sin(elapsedTime * 0.8 + tree.x * 0.01 + index) * 1.4;
-        const lift = Math.sin(elapsedTime * 0.6 + index * 1.7) * 0.7;
+        const wind = this.getWindAt(elapsedTime, tree.x + pad.x);
+        const sway = wind * 1.4;
+        const lift = Math.abs(wind) * 0.7;
         context.save();
         context.translate(sway, lift);
         context.fillStyle = level.foliage[index % level.foliage.length];
@@ -2397,7 +2407,7 @@
       }
 
       GARDEN_PLANTS.forEach((plant, index) => {
-        const sway = Math.sin(elapsedTime * 1.2 + index * 2) * 2;
+        const sway = this.getWindAt(elapsedTime, plant.x + index * 29) * 2.5;
         context.strokeStyle = level.foliage[index % level.foliage.length];
         context.lineWidth = 2;
         for (let blade = -1; blade <= 1; blade += 1) {
@@ -2526,7 +2536,7 @@
         [686, 548, 0.8], [758, 541, 1.08], [878, 547, 0.88], [936, 532, 1.2],
       ];
       tufts.forEach(([x, y, scale], index) => {
-        const sway = Math.sin(elapsedTime * 1.1 + index * 1.8) * 4;
+        const sway = this.getWindAt(elapsedTime, x + index * 41) * 4;
         context.strokeStyle = level.night ? "#263f3b" : "#31583d";
         context.lineWidth = 2.5 * scale;
         for (let blade = -2; blade <= 2; blade += 1) {
@@ -2547,8 +2557,9 @@
         [18, 292, 0.55], [946, 284, 0.62], [127, 522, 0.45], [830, 519, 0.48],
       ];
       leaves.forEach(([x, y, scale], index) => {
-        const drift = Math.sin(elapsedTime * (0.45 + index * 0.02) + index) * 7;
-        const angle = Math.sin(elapsedTime * 0.35 + index) * 0.18;
+        const wind = this.getWindAt(elapsedTime, x + index * 53);
+        const drift = wind * 7;
+        const angle = wind * 0.18;
         context.save();
         context.translate(x + drift, y);
         context.rotate(angle);
@@ -2660,6 +2671,42 @@
         context.beginPath();
         context.arc(x, y, index % 4 === 0 ? 1.5 : 0.8, 0, Math.PI * 2);
         context.fill();
+      }
+      context.restore();
+    }
+
+    drawWindborneLeaves(level, elapsedTime) {
+      const context = this.context;
+      context.save();
+      for (let index = 0; index < 8; index += 1) {
+        const seedX = index * 139 + 27;
+        const wind = this.getWindAt(elapsedTime, seedX);
+        const travel = elapsedTime * (17 + index % 4 * 3 + wind * 7);
+        const x = ((seedX + travel) % (WIDTH + 64) + WIDTH + 64) % (WIDTH + 64) - 32;
+        const y = 185 + (index * 59) % 270 + Math.sin(elapsedTime * 0.62 + index) * 17 + wind * 6;
+        const rotation = elapsedTime * (0.42 + index % 3 * 0.12) + index * 0.9;
+        const size = 0.48 + index % 3 * 0.12;
+
+        context.save();
+        context.globalAlpha = level.night ? 0.46 : 0.58;
+        context.translate(x, y);
+        context.rotate(rotation);
+        context.scale(size, size);
+        context.fillStyle = level.foliage[index % level.foliage.length];
+        context.beginPath();
+        context.moveTo(-8, 0);
+        context.bezierCurveTo(-3, -7, 7, -6, 10, 0);
+        context.bezierCurveTo(5, 6, -4, 6, -8, 0);
+        context.fill();
+        context.strokeStyle = level.night
+          ? "rgba(201, 231, 210, 0.4)"
+          : "rgba(246, 224, 159, 0.4)";
+        context.lineWidth = 0.8;
+        context.beginPath();
+        context.moveTo(-6, 0);
+        context.lineTo(8, 0);
+        context.stroke();
+        context.restore();
       }
       context.restore();
     }
