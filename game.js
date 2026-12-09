@@ -263,6 +263,7 @@
     },
     activeTool: "reflector",
     score: 0,
+    tutorialProgress: [false, false, false],
     prunedCanopies: LEVELS.map(() => new Set()),
     pruneBursts: [],
     routeFeedback: "",
@@ -3052,10 +3053,19 @@
       context.fillText(`SCORE ${String(state.score).padStart(4, "0")}`, 440, 64);
       context.textAlign = "left";
 
-      context.fillStyle = "#e6dcae";
-      context.font = "12px Trebuchet MS, sans-serif";
+      const interactiveGuide = levelIndex === 0;
+      const activeTutorialStep = interactiveGuide
+        ? state.tutorialProgress.findIndex((completed) => !completed)
+        : -1;
       level.tutorial.forEach((line, index) => {
-        context.fillText(line, 40, 88 + index * 16);
+        const completed = interactiveGuide && state.tutorialProgress[index];
+        context.fillStyle = completed
+          ? "#a5c3a0"
+          : index === activeTutorialStep ? "#ffe5a7" : "#c2cbb8";
+        context.font = index === activeTutorialStep
+          ? "600 12px Trebuchet MS, sans-serif"
+          : "12px Trebuchet MS, sans-serif";
+        context.fillText(`${completed ? "✓ " : ""}${line}`, 40, 88 + index * 16);
       });
 
       context.fillStyle = "#a9c2a8";
@@ -3826,6 +3836,20 @@
       state.toolFeedbackTime = Math.max(0, state.toolFeedbackTime - deltaTime);
       state.collisionFlash = Math.max(0, state.collisionFlash - deltaTime * 2.8);
       this.vehicle.aimAt(this.input.pointerPosition);
+      if (state.currentLevel === 0) {
+        const tutorial = state.tutorialProgress;
+        if (
+          this.input.isDown("KeyW") ||
+          this.input.isDown("KeyS") ||
+          this.input.isDown("ArrowUp") ||
+          this.input.isDown("ArrowDown")
+        ) {
+          tutorial[0] = true;
+        }
+        if (this.input.pointerPosition) {
+          tutorial[1] = true;
+        }
+      }
       this.physics.update(state.player, deltaTime);
       state.levelTime += deltaTime;
       this.reflectorSoundCooldown = Math.max(0, this.reflectorSoundCooldown - deltaTime);
@@ -3903,6 +3927,9 @@
         this.opticalScene,
         deltaTime,
       );
+      if (state.currentLevel === 0 && this.receiverManager.chargeableHit) {
+        state.tutorialProgress[2] = true;
+      }
       const soundHit = this.opticalScene.receiverHits[0];
       const eventPan = this.audio.panForX(
         soundHit ? soundHit.point.x : state.vehicle.position.x,
@@ -4037,6 +4064,7 @@
       }
       state.currentLevel = index;
       state.selectedLevel = index;
+      state.tutorialProgress = LEVELS[index].tutorial.map(() => index !== 0);
       state.outcome = "playing";
       state.levelTime = 0;
       state.score = 0;
@@ -4177,6 +4205,15 @@
         const activated = progress.filter((receiver) => receiver.activated).length;
         const tool = state.activeTool === "reflector" ? "reflector" : "pruning";
         message = `${this.levelManager.currentLevel.name}. ${activated} of ${progress.length} light targets activated. ${tool} tool selected. Press P or Escape to pause.`;
+        if (state.currentLevel === 0) {
+          const step = state.tutorialProgress.findIndex((completed) => !completed);
+          if (step >= 0) {
+            const instruction = LEVELS[0].tutorial[step].replace(/^\d+\s+/, "");
+            message += ` Tutorial ${step + 1} of ${state.tutorialProgress.length}: ${instruction}`;
+          } else {
+            message += " Tutorial complete.";
+          }
+        }
       } else if (state.gameState === "PAUSED") {
         message = state.pausedByVisibility
           ? "Game paused because this tab was hidden. Press Enter or select Resume to continue."
