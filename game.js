@@ -1336,6 +1336,7 @@
       this.drawPruneBursts(elapsedTime, level.accent);
       this.drawGardenMist(level, elapsedTime);
       this.drawTerraces(level);
+      this.drawGardenShadows(level, scene.source, elapsedTime);
       this.drawBonsai(level, BONSAI_TREES[0], elapsedTime);
       this.drawBonsai(level, BONSAI_TREES[1], elapsedTime);
       this.drawBonsai(level, BONSAI_TREES[2], elapsedTime);
@@ -2232,6 +2233,42 @@
         context.ellipse(patchX, y + 7 + (index % 2) * 5, 9 + (index % 3) * 2, 2.5, 0, 0, Math.PI * 2);
         context.fill();
       }
+    }
+
+    drawGardenShadows(level, source, elapsedTime) {
+      const context = this.context;
+      context.save();
+      context.fillStyle = level.night
+        ? "rgba(5, 12, 24, 0.22)"
+        : "rgba(9, 20, 15, 0.2)";
+
+      BONSAI_TREES.forEach((tree, index) => {
+        const sunOffset = Math.max(-92, Math.min(92, (tree.x - source.x) * 0.16));
+        const windSway = Math.sin(elapsedTime * 0.3 + index * 1.8) * 2.5;
+        const shadowX = tree.x + sunOffset + windSway;
+        const shadowY = tree.y + 2;
+        context.beginPath();
+        context.ellipse(shadowX, shadowY, 66 * tree.scale, 8 * tree.scale, 0, 0, Math.PI * 2);
+        context.fill();
+
+        BONSAI_PADS.forEach((pad) => {
+          const spread = pad.x * tree.scale * 0.72;
+          const depth = pad.y < -82 ? -1 : 1;
+          context.beginPath();
+          context.ellipse(
+            shadowX + spread,
+            shadowY + depth * 2,
+            pad.rx * tree.scale * 0.62,
+            pad.ry * tree.scale * 0.38,
+            0,
+            0,
+            Math.PI * 2,
+          );
+          context.fill();
+        });
+      });
+
+      context.restore();
     }
 
     drawBonsai(level, tree, elapsedTime) {
