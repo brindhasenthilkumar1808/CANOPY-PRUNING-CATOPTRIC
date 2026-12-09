@@ -75,7 +75,7 @@
       ],
       sun: { x: 760, y: 142 },
       receivers: [
-        { id: "sunwell", label: "Sunwell", x: 490, y: 250, radius: 14, chargeRate: 28 },
+        { id: "sunwell", label: "Sunwell", x: 490, y: 250, radius: 14, chargeRate: 28, requiredCharge: 100 },
       ],
       bumperWalls: [
         { type: "bumper", start: { x: 505.5, y: 301 }, end: { x: 550.5, y: 379 } },
@@ -105,9 +105,9 @@
       ],
       sun: { x: 752, y: 135 },
       receivers: [
-        { id: "moonwell", label: "Moonwell", x: 490, y: 250, radius: 14, chargeRate: 24 },
-        { id: "west-bloom", label: "West bloom", x: 276, y: 274, radius: 13, chargeRate: 21 },
-        { id: "east-bloom", label: "East bloom", x: 520, y: 340, radius: 14, chargeRate: 21 },
+        { id: "moonwell", label: "Moonwell", x: 490, y: 250, radius: 14, chargeRate: 24, requiredCharge: 120 },
+        { id: "west-bloom", label: "West bloom", x: 276, y: 274, radius: 13, chargeRate: 21, requiredCharge: 80 },
+        { id: "east-bloom", label: "East bloom", x: 520, y: 340, radius: 14, chargeRate: 21, requiredCharge: 140 },
       ],
       bumperWalls: [
         { type: "bumper", start: { x: 505.5, y: 301 }, end: { x: 550.5, y: 379 } },
@@ -191,6 +191,7 @@
       level.receivers.map((receiver) => ({
         id: receiver.id,
         charge: 0,
+        requiredCharge: receiver.requiredCharge ?? 100,
         activated: false,
         activatedAt: null,
       })),
@@ -222,6 +223,8 @@
     activeTool: "reflector",
     prunedCanopies: LEVELS.map(() => new Set()),
     pruneBursts: [],
+    routeFeedback: "",
+    routeFeedbackTime: 0,
     toolFeedback: "",
     toolFeedbackTime: 0,
   };
@@ -950,16 +953,19 @@
     constructor() {
       this.activatedThisFrame = false;
       this.chargeableHit = false;
+      this.previousRoutes = new Map();
     }
 
     update(levelIndex, receivers, opticalScene, deltaTime) {
       const progress = state.receiverProgress[levelIndex];
       this.activatedThisFrame = false;
       this.chargeableHit = false;
+      state.routeFeedbackTime = Math.max(0, state.routeFeedbackTime - deltaTime);
 
       for (let index = 0; index < progress.length; index += 1) {
         const node = progress[index];
         if (node.activated) {
+          this.previousRoutes.set(node.id, true);
           continue;
         }
         let isHit = false;
@@ -971,6 +977,11 @@
           }
         }
         if (!isHit) {
+          if (this.previousRoutes.get(node.id)) {
+            state.routeFeedback = `Sunlight left ${receivers[index].label || node.id}`;
+            state.routeFeedbackTime = 2;
+          }
+          this.previousRoutes.set(node.id, false);
           continue;
         }
         const receiver = receivers[index];
@@ -978,11 +989,18 @@
           throw new Error(`Receiver progress references unknown receiver "${node.id}".`);
         }
         this.chargeableHit = true;
-        node.charge = Math.min(100, node.charge + receiver.chargeRate * deltaTime);
-        node.activated = node.charge >= 100;
+        if (!this.previousRoutes.get(node.id)) {
+          state.routeFeedback = `Sunlight reached ${receiver.label || receiver.id}`;
+          state.routeFeedbackTime = 2;
+        }
+        this.previousRoutes.set(node.id, true);
+        node.charge = Math.min(node.requiredCharge, node.charge + receiver.chargeRate * deltaTime);
+        node.activated = node.charge >= node.requiredCharge;
         if (node.activated) {
           node.activatedAt = state.elapsedTime;
           this.activatedThisFrame = true;
+          state.routeFeedback = `${receiver.label || receiver.id} activated`;
+          state.routeFeedbackTime = 2;
         }
       }
     }
@@ -995,6 +1013,7 @@
           node.activatedAt = null;
         });
       });
+      this.previousRoutes.clear();
     }
   }
 
@@ -1945,6 +1964,7 @@
       receivers.forEach((receiver) => {
         const status = progress.find((node) => node.id === receiver.id);
         const charge = status ? status.charge : 0;
+        const requiredCharge = status ? status.requiredCharge : receiver.requiredCharge ?? 100;
         const activated = status ? status.activated : false;
         const route = scene.routes.find((entry) => entry.id === receiver.id);
         const hit = Boolean(route && route.reached);
@@ -1973,7 +1993,7 @@
           context.shadowColor = color;
           context.shadowBlur = 9 + pulse * 7;
           context.beginPath();
-          context.arc(0, 0, receiver.radius + 4, -Math.PI / 2, -Math.PI / 2 + (charge / 100) * Math.PI * 2);
+          context.arc(0, 0, receiver.radius + 4, -Math.PI / 2, -Math.PI / 2 + (charge / requiredCharge) * Math.PI * 2);
           context.stroke();
         }
 
@@ -1999,7 +2019,11 @@
         context.fillStyle = activated ? accent : "#e4e9d4";
         context.font = "10px Trebuchet MS, sans-serif";
         context.textAlign = "center";
-        context.fillText(`${Math.floor(charge)}%`, 0, receiver.radius + 16);
+        context.fillText(
+          activated ? "GROWN" : hit ? "LINKED" : `${Math.floor((charge / requiredCharge) * 100)}%`,
+          0,
+          receiver.radius + 16,
+        );
         context.restore();
       });
     }
@@ -2545,6 +2569,8 @@
       activeTool,
       toolFeedback,
       toolFeedbackTime,
+      routeFeedback,
+      routeFeedbackTime,
     ) {
       const context = this.context;
       this.hitRegionCount = 0;
@@ -2632,11 +2658,11 @@
         context.fill();
         context.fillStyle = active ? level.accent : "#a8c8a9";
         context.beginPath();
-        context.roundRect(748, y - 9, 113 * (status.charge / 100), 7, 4);
+        context.roundRect(748, y - 9, 113 * (status.charge / status.requiredCharge), 7, 4);
         context.fill();
         context.textAlign = "right";
         context.fillStyle = active ? level.accent : "#d5d9c6";
-        context.fillText(`${Math.floor(status.charge)}%`, 910, y);
+        context.fillText(`${Math.floor((status.charge / status.requiredCharge) * 100)}%`, 910, y);
         context.textAlign = "left";
       });
       const objectiveY = 76 + receiverProgress.length * 25;
@@ -2681,6 +2707,13 @@
         context.fillStyle = "#f3efd8";
         context.font = "10px Trebuchet MS, sans-serif";
         context.fillText(toolFeedback, 920, 205);
+      }
+      if (routeFeedbackTime > 0 && routeFeedback) {
+        context.textAlign = "left";
+        context.globalAlpha = Math.min(1, routeFeedbackTime * 2);
+        context.fillStyle = level.accent;
+        context.font = "600 10px Trebuchet MS, sans-serif";
+        context.fillText(routeFeedback, 668, 205);
       }
       context.textAlign = "right";
       context.fillStyle = state.debugCollisions ? "#ff8be6" : "rgba(0,0,0,0)";
@@ -3470,6 +3503,9 @@
       state.levelTime = 0;
       state.prunedCanopies[index].clear();
       state.pruneBursts.length = 0;
+      state.routeFeedback = "";
+      state.routeFeedbackTime = 0;
+      this.receiverManager.previousRoutes.clear();
       state.debugCollisions = false;
       const progress = state.receiverProgress[index];
       for (let receiverIndex = 0; receiverIndex < progress.length; receiverIndex += 1) {
@@ -3619,6 +3655,8 @@
           state.activeTool,
           state.toolFeedback,
           state.toolFeedbackTime,
+          state.routeFeedback,
+          state.routeFeedbackTime,
         );
       }
       this.hud.renderMenu(this.input.pointerPosition);
