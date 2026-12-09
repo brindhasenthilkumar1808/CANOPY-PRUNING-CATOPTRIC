@@ -1188,9 +1188,11 @@
       this.drawGardenDetails(level, elapsedTime);
       this.drawBranchKnots(hazards, elapsedTime, level.accent);
       this.drawBumperWalls(level, elapsedTime, level.accent);
+      this.drawReflectiveObjectMarkers(level, elapsedTime, level.accent);
       this.drawBeamBlockers(level);
       this.drawBeam(scene, elapsedTime);
       this.drawWallImpacts(scene, elapsedTime, level.accent);
+      this.drawTargetBeds(level.receivers, receiverProgress, elapsedTime, level.accent);
       this.drawReceivers(level.receivers, receiverProgress, scene, elapsedTime, level.accent);
       this.drawVehicle(vehicle, level, elapsedTime);
       this.drawCollisionFlash(vehicle.state.position.y, collisionFlash, collisionFlashX, level.accent);
@@ -1501,6 +1503,72 @@
         context.strokeStyle = "rgba(207, 165, 105, 0.46)";
         context.lineWidth = 2;
         context.stroke();
+        context.restore();
+      });
+    }
+
+    drawReflectiveObjectMarkers(level, elapsedTime, accent) {
+      const context = this.context;
+      level.bumperWalls.forEach((wall, index) => {
+        const shimmer = (elapsedTime * 0.25 + index * 0.17) % 1;
+        const start = wall.start;
+        const end = wall.end;
+        const markerX = start.x + (end.x - start.x) * shimmer;
+        const markerY = start.y + (end.y - start.y) * shimmer;
+        const angle = Math.atan2(end.y - start.y, end.x - start.x);
+        context.save();
+        context.translate(markerX, markerY);
+        context.rotate(angle);
+        context.globalAlpha = 0.35 + Math.sin(elapsedTime * 4 + index) * 0.1;
+        context.strokeStyle = accent;
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(-7, -5);
+        context.lineTo(7, -5);
+        context.moveTo(-7, 5);
+        context.lineTo(7, 5);
+        context.stroke();
+        context.restore();
+
+        context.save();
+        context.fillStyle = "#d9c98e";
+        context.strokeStyle = "rgba(25, 38, 35, 0.9)";
+        context.lineWidth = 1.5;
+        [start, end].forEach((point) => {
+          context.beginPath();
+          context.arc(point.x, point.y, 4.5, 0, Math.PI * 2);
+          context.fill();
+          context.stroke();
+        });
+        context.restore();
+      });
+    }
+
+    drawTargetBeds(receivers, progress, elapsedTime, accent) {
+      const context = this.context;
+      receivers.forEach((receiver, index) => {
+        const status = progress[index];
+        const charge = status ? status.charge : 0;
+        const activated = status ? status.activated : false;
+        const pulse = 0.5 + Math.sin(elapsedTime * 2.2 + index) * 0.12;
+        context.save();
+        context.translate(receiver.x, receiver.y);
+        context.globalAlpha = activated ? 0.42 : 0.2 + charge * 0.001;
+        context.fillStyle = accent;
+        context.shadowColor = accent;
+        context.shadowBlur = activated ? 18 : 9;
+        context.beginPath();
+        context.ellipse(0, 0, receiver.radius + 14 + pulse * 3, receiver.radius * 0.55, 0, 0, Math.PI * 2);
+        context.fill();
+        context.shadowBlur = 0;
+        context.globalAlpha = 0.45 + charge * 0.003;
+        context.strokeStyle = accent;
+        context.lineWidth = 1;
+        context.setLineDash([3, 5]);
+        context.beginPath();
+        context.arc(0, 0, receiver.radius + 10 + pulse * 2, 0, Math.PI * 2);
+        context.stroke();
+        context.setLineDash([]);
         context.restore();
       });
     }
