@@ -6,6 +6,13 @@
   const REFLECTOR_RADIUS = 41;
   const REFLECTOR_DEPTH = 31;
   const SAVE_KEY = "canopy-pruning-catoptric-v1";
+  const CANOPY_SURFACES = [
+    { id: "west-branch-low", type: "blocker", start: { x: 126, y: 284 }, end: { x: 215, y: 302 } },
+    { id: "west-branch-high", type: "bumper", start: { x: 145, y: 250 }, end: { x: 222, y: 270 } },
+    { id: "east-branch-low", type: "blocker", start: { x: 747, y: 292 }, end: { x: 846, y: 268 } },
+    { id: "east-branch-high", type: "bumper", start: { x: 752, y: 246 }, end: { x: 824, y: 223 } },
+    { id: "center-branch", type: "bumper", start: { x: 448, y: 319 }, end: { x: 542, y: 289 } },
+  ];
 
   function loadSavedProgress() {
     try {
@@ -81,6 +88,7 @@
       ],
       hazards: [],
       foliage: ["#54784c", "#405f46", "#71915a"],
+      canopySurfaces: CANOPY_SURFACES,
     },
     {
       name: "Overgrowth Challenge",
@@ -119,6 +127,7 @@
         { id: "knot-east", x: 720, y: 449, radius: 15, period: 14, activeDuration: 3, warningDuration: 3, phaseOffset: 5 },
       ],
       foliage: ["#42625d", "#354b55", "#608078"],
+      canopySurfaces: CANOPY_SURFACES,
     },
   ];
 
@@ -211,6 +220,7 @@
       reflectorPivot: { x: 13, y: -31 },
     },
     activeTool: "reflector",
+    prunedCanopies: LEVELS.map(() => new Set()),
     toolFeedback: "",
     toolFeedbackTime: 0,
   };
@@ -569,16 +579,14 @@
 
     getScene(level, vehicle) {
       const source = level.sun;
-      let surfaces = this.levelSurfaces.get(level);
-      if (!surfaces) {
-        surfaces = [
-          null,
-          ...level.bumperWalls,
-          ...level.beamBlockers,
-          ...(level.extraReflectors ?? []),
-        ];
-        this.levelSurfaces.set(level, surfaces);
-      }
+      const pruned = state.prunedCanopies[state.currentLevel];
+      const surfaces = [
+        null,
+        ...level.bumperWalls,
+        ...level.beamBlockers,
+        ...(level.extraReflectors ?? []),
+        ...(level.canopySurfaces ?? []).filter((surface) => !pruned.has(surface.id)),
+      ];
       surfaces[0] = vehicle.getReflectorSurface();
       const vertex = vehicle.getReflectorPoint(0, REFLECTOR_DEPTH);
       const incoming = this.normalize(this.subtract(vertex, source));
@@ -1197,6 +1205,7 @@
       this.drawSun(scene.source, level.accent, level.night);
       this.drawSunParticles(scene.source, level.accent, elapsedTime);
       this.drawDistantGarden(level, elapsedTime);
+      this.drawCanopyObstacles(level, elapsedTime);
       this.drawGardenMist(level, elapsedTime);
       this.drawTerraces(level);
       this.drawBonsai(level, BONSAI_TREES[0], elapsedTime);
@@ -1264,6 +1273,23 @@
       context.stroke();
 
       if (activeTool === "pruner") {
+        const pruned = state.prunedCanopies[state.currentLevel];
+        level.canopySurfaces?.forEach((surface) => {
+          if (pruned.has(surface.id) || !pointerPosition) {
+            return;
+          }
+          const distance = this.distanceToSegment(pointerPosition, surface.start, surface.end);
+          if (distance > 18) {
+            return;
+          }
+          context.globalAlpha = 0.92;
+          context.strokeStyle = "#ffe3a0";
+          context.lineWidth = 4;
+          context.beginPath();
+          context.moveTo(surface.start.x, surface.start.y);
+          context.lineTo(surface.end.x, surface.end.y);
+          context.stroke();
+        });
         hazards.forEach((hazard) => {
           if (hazard.state !== "warning") {
             return;
@@ -1277,6 +1303,16 @@
         });
       }
       context.restore();
+    }
+
+    distanceToSegment(point, start, end) {
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const lengthSquared = dx * dx + dy * dy || 1;
+      const projection = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+      const closestX = start.x + projection * dx;
+      const closestY = start.y + projection * dy;
+      return Math.hypot(point.x - closestX, point.y - closestY);
     }
 
     drawAtmosphere(level, elapsedTime) {
@@ -1501,6 +1537,55 @@
       glint.addColorStop(1, "rgba(255, 255, 220, 0)");
       context.fillStyle = glint;
       context.fillRect(glintX - 40, glintY - 40, 80, 80);
+    }
+
+    drawCanopyObstacles(level, elapsedTime) {
+      const context = this.context;
+      const pruned = state.prunedCanopies[state.currentLevel];
+      level.canopySurfaces?.forEach((surface, index) => {
+        if (pruned.has(surface.id)) {
+          return;
+        }
+        const sway = Math.sin(elapsedTime * 0.7 + index) * 1.5;
+        context.save();
+        context.translate(0, sway);
+        context.lineCap = "round";
+        context.strokeStyle = "rgba(16, 30, 25, 0.55)";
+        context.lineWidth = surface.type === "bumper" ? 13 : 11;
+        context.beginPath();
+        context.moveTo(surface.start.x, surface.start.y);
+        context.lineTo(surface.end.x, surface.end.y);
+        context.stroke();
+        context.strokeStyle = surface.type === "bumper" ? "#b39b60" : "#614936";
+        context.lineWidth = surface.type === "bumper" ? 7 : 8;
+        context.beginPath();
+        context.moveTo(surface.start.x, surface.start.y);
+        context.lineTo(surface.end.x, surface.end.y);
+        context.stroke();
+        if (surface.type === "bumper") {
+          context.strokeStyle = "rgba(247, 230, 171, 0.68)";
+          context.lineWidth = 1;
+          context.beginPath();
+          context.moveTo(surface.start.x, surface.start.y - 2);
+          context.lineTo(surface.end.x, surface.end.y - 2);
+          context.stroke();
+        }
+        context.fillStyle = level.foliage[(index + 1) % level.foliage.length];
+        [surface.start, surface.end].forEach((point, pointIndex) => {
+          context.beginPath();
+          context.ellipse(
+            point.x + (pointIndex ? 5 : -5),
+            point.y - 5,
+            16 + (index % 3) * 3,
+            8,
+            pointIndex ? 0.25 : -0.25,
+            0,
+            Math.PI * 2,
+          );
+          context.fill();
+        });
+        context.restore();
+      });
     }
 
     drawBumperWalls(level, elapsedTime, accent) {
@@ -3225,6 +3310,31 @@
         return;
       }
 
+      const canopySurfaces = LEVELS[state.currentLevel].canopySurfaces || [];
+      const pruned = state.prunedCanopies[state.currentLevel];
+      for (let index = 0; index < canopySurfaces.length; index += 1) {
+        const surface = canopySurfaces[index];
+        if (pruned.has(surface.id)) {
+          continue;
+        }
+        const dx = surface.end.x - surface.start.x;
+        const dy = surface.end.y - surface.start.y;
+        const lengthSquared = dx * dx + dy * dy || 1;
+        const projection = Math.max(
+          0,
+          Math.min(1, ((position.x - surface.start.x) * dx + (position.y - surface.start.y) * dy) / lengthSquared),
+        );
+        const closestX = surface.start.x + projection * dx;
+        const closestY = surface.start.y + projection * dy;
+        if (Math.hypot(position.x - closestX, position.y - closestY) <= 22) {
+          pruned.add(surface.id);
+          this.opticalScene = this.optics.getScene(LEVELS[state.currentLevel], this.vehicle);
+          state.toolFeedback = `${surface.type === "bumper" ? "Reflective" : "Blocking"} branch pruned`;
+          state.toolFeedbackTime = 2;
+          return;
+        }
+      }
+
       const hazards = this.hazards || [];
       for (let index = 0; index < hazards.length; index += 1) {
         const hazard = hazards[index];
@@ -3283,6 +3393,7 @@
       state.selectedLevel = index;
       state.outcome = "playing";
       state.levelTime = 0;
+      state.prunedCanopies[index].clear();
       state.debugCollisions = false;
       const progress = state.receiverProgress[index];
       for (let receiverIndex = 0; receiverIndex < progress.length; receiverIndex += 1) {
