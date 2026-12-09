@@ -4195,7 +4195,9 @@
 
       if (state.transitionAlpha < 1) {
         this.context.save();
-        this.context.globalAlpha = 1 - state.transitionAlpha;
+        const progress = state.transitionAlpha;
+        const easedProgress = progress * progress * (3 - 2 * progress);
+        this.context.globalAlpha = 1 - easedProgress;
         this.context.fillStyle = "#0b1518";
         this.context.fillRect(0, 0, WIDTH, HEIGHT);
         this.context.restore();
