@@ -7,11 +7,11 @@
   const REFLECTOR_DEPTH = 31;
   const SAVE_KEY = "canopy-pruning-catoptric-v1";
   const CANOPY_SURFACES = [
-    { id: "west-branch-low", type: "blocker", start: { x: 126, y: 284 }, end: { x: 215, y: 302 } },
-    { id: "west-branch-high", type: "bumper", start: { x: 145, y: 250 }, end: { x: 222, y: 270 } },
-    { id: "east-branch-low", type: "blocker", start: { x: 747, y: 292 }, end: { x: 846, y: 268 } },
-    { id: "east-branch-high", type: "bumper", start: { x: 752, y: 246 }, end: { x: 824, y: 223 } },
-    { id: "center-branch", type: "bumper", start: { x: 448, y: 319 }, end: { x: 542, y: 289 } },
+    { id: "west-branch-low", type: "blocker", prunable: true, start: { x: 126, y: 284 }, end: { x: 215, y: 302 } },
+    { id: "west-branch-high", type: "bumper", prunable: true, start: { x: 145, y: 250 }, end: { x: 222, y: 270 } },
+    { id: "east-branch-low", type: "blocker", prunable: true, start: { x: 747, y: 292 }, end: { x: 846, y: 268 } },
+    { id: "east-branch-high", type: "bumper", prunable: true, start: { x: 752, y: 246 }, end: { x: 824, y: 223 } },
+    { id: "center-branch", type: "bumper", prunable: true, start: { x: 448, y: 319 }, end: { x: 542, y: 289 } },
   ];
 
   function loadSavedProgress() {
@@ -221,6 +221,7 @@
     },
     activeTool: "reflector",
     prunedCanopies: LEVELS.map(() => new Set()),
+    pruneBursts: [],
     toolFeedback: "",
     toolFeedbackTime: 0,
   };
@@ -1206,6 +1207,7 @@
       this.drawSunParticles(scene.source, level.accent, elapsedTime);
       this.drawDistantGarden(level, elapsedTime);
       this.drawCanopyObstacles(level, elapsedTime);
+      this.drawPruneBursts(elapsedTime, level.accent);
       this.drawGardenMist(level, elapsedTime);
       this.drawTerraces(level);
       this.drawBonsai(level, BONSAI_TREES[0], elapsedTime);
@@ -1275,7 +1277,7 @@
       if (activeTool === "pruner") {
         const pruned = state.prunedCanopies[state.currentLevel];
         level.canopySurfaces?.forEach((surface) => {
-          if (pruned.has(surface.id) || !pointerPosition) {
+          if (pruned.has(surface.id) || !surface.prunable || !pointerPosition) {
             return;
           }
           const distance = this.distanceToSegment(pointerPosition, surface.start, surface.end);
@@ -1543,7 +1545,7 @@
       const context = this.context;
       const pruned = state.prunedCanopies[state.currentLevel];
       level.canopySurfaces?.forEach((surface, index) => {
-        if (pruned.has(surface.id)) {
+        if (pruned.has(surface.id) || !surface.prunable) {
           return;
         }
         const sway = Math.sin(elapsedTime * 0.7 + index) * 1.5;
@@ -1584,6 +1586,33 @@
           );
           context.fill();
         });
+        context.restore();
+      });
+    }
+
+    drawPruneBursts(elapsedTime, accent) {
+      const context = this.context;
+      state.pruneBursts = state.pruneBursts.filter((burst) => elapsedTime - burst.startedAt < 0.9);
+      state.pruneBursts.forEach((burst) => {
+        const age = elapsedTime - burst.startedAt;
+        const progress = Math.max(0, Math.min(1, age / 0.9));
+        context.save();
+        context.globalAlpha = 1 - progress;
+        for (let index = 0; index < 8; index += 1) {
+          const angle = index * Math.PI / 4 + burst.seed;
+          const distance = 8 + progress * 28;
+          const x = burst.x + Math.cos(angle) * distance;
+          const y = burst.y + Math.sin(angle) * distance - progress * 9;
+          context.fillStyle = index % 2 ? accent : "#b9d47e";
+          context.beginPath();
+          context.ellipse(x, y, 3.5, 1.7, angle, 0, Math.PI * 2);
+          context.fill();
+        }
+        context.strokeStyle = accent;
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(burst.x, burst.y, 7 + progress * 17, 0, Math.PI * 2);
+        context.stroke();
         context.restore();
       });
     }
@@ -2599,6 +2628,10 @@
         : hasWarningHazard ? "KNOT WARNING — REPOSITION" : "ROUTE THE BEAM VIA A WALL";
       context.fillStyle = hasActiveHazard || hasWarningHazard ? "#ffac86" : "#b8cdb5";
       context.fillText(hazardStatus, 668, objectiveY + 17);
+      const prunableCount = (level.canopySurfaces || []).filter((surface) => surface.prunable).length;
+      const prunedCount = (level.canopySurfaces || []).filter((surface) => state.prunedCanopies[levelIndex].has(surface.id)).length;
+      context.fillStyle = prunedCount === prunableCount ? level.accent : "#d0c187";
+      context.fillText(`PRUNING ${prunedCount}/${prunableCount}`, 668, objectiveY + 33);
       context.fillStyle = "rgba(221, 229, 205, 0.12)";
       context.fillRect(668, 169, 252, 1);
       context.font = "600 10px Trebuchet MS, sans-serif";
@@ -3314,7 +3347,7 @@
       const pruned = state.prunedCanopies[state.currentLevel];
       for (let index = 0; index < canopySurfaces.length; index += 1) {
         const surface = canopySurfaces[index];
-        if (pruned.has(surface.id)) {
+        if (pruned.has(surface.id) || !surface.prunable) {
           continue;
         }
         const dx = surface.end.x - surface.start.x;
@@ -3328,6 +3361,12 @@
         const closestY = surface.start.y + projection * dy;
         if (Math.hypot(position.x - closestX, position.y - closestY) <= 22) {
           pruned.add(surface.id);
+          state.pruneBursts.push({
+            x: closestX,
+            y: closestY,
+            seed: index * 0.83,
+            startedAt: state.elapsedTime,
+          });
           this.opticalScene = this.optics.getScene(LEVELS[state.currentLevel], this.vehicle);
           state.toolFeedback = `${surface.type === "bumper" ? "Reflective" : "Blocking"} branch pruned`;
           state.toolFeedbackTime = 2;
@@ -3394,6 +3433,7 @@
       state.outcome = "playing";
       state.levelTime = 0;
       state.prunedCanopies[index].clear();
+      state.pruneBursts.length = 0;
       state.debugCollisions = false;
       const progress = state.receiverProgress[index];
       for (let receiverIndex = 0; receiverIndex < progress.length; receiverIndex += 1) {
