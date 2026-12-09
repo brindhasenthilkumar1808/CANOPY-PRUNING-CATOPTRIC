@@ -425,7 +425,7 @@
       this.ambientNodes.push(breeze, rustle);
     }
 
-    tone(frequency, duration, waveform = "sine", volume = 0.09, delay = 0) {
+    tone(frequency, duration, waveform = "sine", volume = 0.09, delay = 0, pan = 0) {
       const context = this.ensureContext();
       if (!context) {
         return;
@@ -436,18 +436,31 @@
       const start = context.currentTime + delay;
       const oscillator = context.createOscillator();
       const gain = context.createGain();
+      const panner = typeof context.createStereoPanner === "function"
+        ? context.createStereoPanner()
+        : null;
       oscillator.type = waveform;
       oscillator.frequency.setValueAtTime(frequency, start);
       gain.gain.setValueAtTime(0.0001, start);
       gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
       oscillator.connect(gain);
-      gain.connect(this.masterGain);
+      if (panner) {
+        panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), start);
+        gain.connect(panner);
+        panner.connect(this.masterGain);
+      } else {
+        gain.connect(this.masterGain);
+      }
       oscillator.start(start);
       oscillator.stop(start + duration + 0.02);
     }
 
-    play(effect) {
+    panForX(x) {
+      return Math.max(-1, Math.min(1, (x / WIDTH) * 2 - 1));
+    }
+
+    play(effect, pan = 0) {
       const patterns = {
         reflector: [[720, 0.045, "triangle", 0.035]],
         reflection: [[390, 0.07, "triangle", 0.055], [560, 0.055, "sine", 0.035, 0.04]],
@@ -464,7 +477,7 @@
         throw new Error(`Unknown audio effect "${effect}".`);
       }
       notes.forEach(([frequency, duration, waveform, volume, delay]) => {
-        this.tone(frequency, duration, waveform, volume, delay || 0);
+        this.tone(frequency, duration, waveform, volume, delay || 0, pan);
       });
     }
 
@@ -3735,7 +3748,7 @@
         ),
       );
       if (targetAngleDelta > 0.075 && this.reflectorSoundCooldown === 0) {
-        this.audio.play("reflector");
+        this.audio.play("reflector", this.audio.panForX(state.vehicle.position.x));
         this.reflectorSoundCooldown = 0.16;
       }
       this.lastReflectorTarget = state.vehicle.targetReflectorRotation;
@@ -3744,7 +3757,7 @@
       for (let index = 0; index < this.hazards.length; index += 1) {
         const hazard = this.hazards[index];
         if (hazard.state === "warning" && this.previousHazardStates[index] !== "warning") {
-          this.audio.play("warning");
+          this.audio.play("warning", this.audio.panForX(hazard.x));
         }
         this.previousHazardStates[index] = hazard.state;
       }
@@ -3787,7 +3800,10 @@
         }
       }
       if (bumperSignature && bumperSignature !== this.previousBumperSignature) {
-        this.audio.play("reflection");
+        const reflection = this.opticalScene.reflections.find((entry) => entry.type === "bumper");
+        if (reflection) {
+          this.audio.play("reflection", this.audio.panForX(reflection.point.x));
+        }
       }
       this.previousBumperSignature = bumperSignature;
 
@@ -3797,10 +3813,14 @@
         this.opticalScene,
         deltaTime,
       );
+      const soundHit = this.opticalScene.receiverHits[0];
+      const eventPan = this.audio.panForX(
+        soundHit ? soundHit.point.x : state.vehicle.position.x,
+      );
       if (this.receiverManager.activatedThisFrame) {
-        this.audio.play("activation");
+        this.audio.play("activation", eventPan);
       } else if (this.receiverManager.chargeableHit && this.chargeSoundCooldown === 0) {
-        this.audio.play("charge");
+        this.audio.play("charge", eventPan);
         this.chargeSoundCooldown = 0.55;
       }
 
@@ -3863,7 +3883,7 @@
           });
           state.score += 100;
           this.opticalScene = this.optics.getScene(LEVELS[state.currentLevel], this.vehicle);
-          this.audio.play("prune");
+          this.audio.play("prune", this.audio.panForX(position.x));
           state.toolFeedback = `${surface.type === "bumper" ? "Reflective" : "Blocking"} branch pruned`;
           state.toolFeedbackTime = 2;
           return;
@@ -3882,7 +3902,7 @@
             (1 - source.phaseOffset + source.period) % source.period;
           this.hazards = this.hazardManager.update(state.currentLevel, 0);
           this.updateCollisionList();
-          this.audio.play("prune");
+          this.audio.play("prune", this.audio.panForX(position.x));
           state.toolFeedback = "Knot pruned — path is clear";
           state.toolFeedbackTime = 2;
           return;
