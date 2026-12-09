@@ -1303,6 +1303,7 @@
       this.drawCollisionFlash(vehicle.state.position.y, collisionFlash, collisionFlashX, level.accent);
       this.drawPlayer(player);
       this.drawFireflies(level, elapsedTime);
+      this.drawLightDust(level, elapsedTime);
       this.drawForegroundFoliage(level, elapsedTime);
       if (debugData) {
         this.drawCollisionDebug(debugData, level);
@@ -1846,16 +1847,18 @@
         context.lineWidth = 0.8;
         context.stroke();
 
-        const progress = (elapsedTime * 0.32 + index * 0.37) % 1;
-        const particleX = segment.start.x + (segment.end.x - segment.start.x) * progress;
-        const particleY = segment.start.y + (segment.end.y - segment.start.y) * progress;
-        context.globalAlpha = 0.62;
-        context.fillStyle = "#fff8d7";
-        context.shadowColor = scene.beamColor;
-        context.shadowBlur = 12;
-        context.beginPath();
-        context.arc(particleX, particleY, hasBounced ? 2 : 1.4, 0, Math.PI * 2);
-        context.fill();
+        for (let particle = 0; particle < 2; particle += 1) {
+          const progress = (elapsedTime * 0.32 + index * 0.37 + particle * 0.47) % 1;
+          const particleX = segment.start.x + (segment.end.x - segment.start.x) * progress;
+          const particleY = segment.start.y + (segment.end.y - segment.start.y) * progress;
+          context.globalAlpha = particle === 0 ? 0.62 : 0.34;
+          context.fillStyle = "#fff8d7";
+          context.shadowColor = scene.beamColor;
+          context.shadowBlur = 12;
+          context.beginPath();
+          context.arc(particleX, particleY, hasBounced ? 2 : 1.4, 0, Math.PI * 2);
+          context.fill();
+        }
       });
       context.restore();
     }
@@ -2402,6 +2405,26 @@
         context.fillStyle = level.night ? "#c4ebcf" : "#ffe5a0";
         context.beginPath();
         context.arc(x, y, index % 4 === 0 ? 2 : 1.4, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
+    }
+
+    drawLightDust(level, elapsedTime) {
+      const context = this.context;
+      context.save();
+      context.globalCompositeOperation = "screen";
+      context.shadowBlur = 5;
+      for (let index = 0; index < 14; index += 1) {
+        const phase = elapsedTime * (0.16 + (index % 3) * 0.025) + index * 1.37;
+        const x = 70 + ((index * 83 + Math.sin(phase) * 28) % 820 + 820) % 820;
+        const y = 218 + ((index * 47 + elapsedTime * (4 + index % 2)) % 235);
+        const alpha = 0.08 + (Math.sin(phase * 2.1) + 1) * 0.07;
+        context.globalAlpha = alpha;
+        context.fillStyle = level.night ? "#b5d8d0" : "#f6dfa0";
+        context.shadowColor = context.fillStyle;
+        context.beginPath();
+        context.arc(x, y, index % 4 === 0 ? 1.5 : 0.8, 0, Math.PI * 2);
         context.fill();
       }
       context.restore();
