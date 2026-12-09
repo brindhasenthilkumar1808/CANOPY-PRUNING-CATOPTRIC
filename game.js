@@ -221,6 +221,7 @@
       reflectorPivot: { x: 13, y: -31 },
     },
     activeTool: "reflector",
+    score: 0,
     prunedCanopies: LEVELS.map(() => new Set()),
     pruneBursts: [],
     routeFeedback: "",
@@ -999,6 +1000,7 @@
         if (node.activated) {
           node.activatedAt = state.elapsedTime;
           this.activatedThisFrame = true;
+          state.score += 250;
           state.routeFeedback = `${receiver.label || receiver.id} activated`;
           state.routeFeedbackTime = 2;
         }
@@ -2593,6 +2595,11 @@
       context.fillStyle = "#b8cdb5";
       context.font = "12px Trebuchet MS, sans-serif";
       context.fillText(level.subtitle, 40, 65);
+      context.textAlign = "right";
+      context.fillStyle = "#e9d795";
+      context.font = "600 12px Trebuchet MS, sans-serif";
+      context.fillText(`SCORE ${String(state.score).padStart(4, "0")}`, 440, 64);
+      context.textAlign = "left";
 
       context.fillStyle = "#e6dcae";
       context.font = "12px Trebuchet MS, sans-serif";
@@ -3436,6 +3443,7 @@
             seed: index * 0.83,
             startedAt: state.elapsedTime,
           });
+          state.score += 100;
           this.opticalScene = this.optics.getScene(LEVELS[state.currentLevel], this.vehicle);
           state.toolFeedback = `${surface.type === "bumper" ? "Reflective" : "Blocking"} branch pruned`;
           state.toolFeedbackTime = 2;
@@ -3501,6 +3509,7 @@
       state.selectedLevel = index;
       state.outcome = "playing";
       state.levelTime = 0;
+      state.score = 0;
       state.prunedCanopies[index].clear();
       state.pruneBursts.length = 0;
       state.routeFeedback = "";
