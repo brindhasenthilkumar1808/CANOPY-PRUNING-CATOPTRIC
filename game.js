@@ -2928,6 +2928,16 @@
           ? "Time ran out before every receiver could charge."
           : "An active branch knot tangled the solar cart.";
         this.drawModal("The canopy caught you", message, 240, 165, 480, 270);
+        context.save();
+        context.fillStyle = "#d2d8bd";
+        context.textAlign = "center";
+        context.font = "12px Trebuchet MS, sans-serif";
+        context.fillText(
+          `Score  ${String(state.score).padStart(4, "0")}    Â·    Retry the terrace to restore the route`,
+          WIDTH / 2,
+          270,
+        );
+        context.restore();
         this.drawButton("retry", "TRY AGAIN", 350, 305, 260, 46, pointer);
         this.drawButton("return-menu", "RETURN TO MENU", 360, 365, 240, 42, pointer);
       }
@@ -3028,6 +3038,8 @@
         WIDTH / 2,
         282,
       );
+      context.fillStyle = "#c8d8ba";
+      context.fillText(`Score  ${String(state.score).padStart(4, "0")}    Â·    Terrace complete`, WIDTH / 2, 306);
       context.restore();
     }
 
