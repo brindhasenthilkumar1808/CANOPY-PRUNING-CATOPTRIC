@@ -200,6 +200,7 @@
     ["Space", "Lock or unlock the current reflector angle."],
     ["P / Escape", "Pause the garden; resume when you are ready."],
     ["R", "Restart the current terrace."],
+    ["H", "Toggle a context-aware hint while playing."],
     ["M", "Mute or restore the garden's generated sounds."],
     ["F3", "Show collision boundaries for debugging."],
   ];
@@ -264,6 +265,7 @@
     activeTool: "reflector",
     score: 0,
     tutorialProgress: [false, false, false],
+    showHint: false,
     prunedCanopies: LEVELS.map(() => new Set()),
     pruneBursts: [],
     routeFeedback: "",
@@ -287,6 +289,7 @@
     "Digit2",
     "F3",
     "KeyM",
+    "KeyH",
     "Enter",
     "Escape",
     "KeyP",
@@ -3025,6 +3028,7 @@
       toolFeedbackTime,
       routeFeedback,
       routeFeedbackTime,
+      hintText,
     ) {
       const context = this.context;
       this.hitRegionCount = 0;
@@ -3073,7 +3077,7 @@
       const controlY = level.tutorial.length > 2 ? 145 : 129;
       context.fillText("W/S or ↑/↓ DRIVE   ·   A/D STEER   ·   MOUSE AIM", 40, controlY);
       context.fillText(
-        `SPACE ${vehicle.state.reflectorLocked ? "UNLOCK" : "LOCK"} AIM   ·   P PAUSE   ·   R RESTART`,
+        `SPACE ${vehicle.state.reflectorLocked ? "UNLOCK" : "LOCK"} AIM   ·   P PAUSE   ·   R RESTART   ·   H HINT`,
         40,
         controlY + 15,
       );
@@ -3188,6 +3192,24 @@
       context.fillText(state.debugCollisions ? "DEBUG" : "", 920, objectiveY + 17);
       context.restore();
 
+      if (hintText) {
+        context.save();
+        context.fillStyle = "rgba(12, 24, 27, 0.9)";
+        context.strokeStyle = "rgba(223, 218, 172, 0.45)";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.roundRect(180, 504, 600, 70, 12);
+        context.fill();
+        context.stroke();
+        context.fillStyle = level.accent;
+        context.font = "600 10px Trebuchet MS, sans-serif";
+        context.textAlign = "left";
+        context.fillText("GARDEN HINT  ·  PRESS H TO HIDE", 200, 524);
+        context.fillStyle = "#f1efdc";
+        context.font = "12px Trebuchet MS, sans-serif";
+        context.fillText(hintText, 200, 547, 560);
+        context.restore();
+      }
     }
 
     formatTime(seconds) {
@@ -3687,6 +3709,9 @@
         return;
       }
 
+      if (pressed.has("KeyH")) {
+        state.showHint = !state.showHint;
+      }
       if (pressed.has("F3")) {
         state.debugCollisions = !state.debugCollisions;
       }
@@ -4064,6 +4089,7 @@
       }
       state.currentLevel = index;
       state.selectedLevel = index;
+      state.showHint = false;
       state.tutorialProgress = LEVELS[index].tutorial.map(() => index !== 0);
       state.outcome = "playing";
       state.levelTime = 0;
@@ -4188,6 +4214,43 @@
       }
     }
 
+    getHint() {
+      const level = this.levelManager.currentLevel;
+      const warning = this.hazards.find((hazard) => hazard.state === "warning");
+      if (warning) {
+        return "A knot is about to erupt. Press 2, then click its glowing ring to prune it.";
+      }
+      if (this.hazards.some((hazard) => hazard.state === "active")) {
+        return "An active knot can stop the cart. Drive away until its glow fades.";
+      }
+
+      if (state.activeTool === "pruner") {
+        const pruned = state.prunedCanopies[state.currentLevel];
+        const available = (level.canopySurfaces || []).filter(
+          (surface) => surface.prunable && !pruned.has(surface.id),
+        ).length;
+        return available > 0
+          ? "Click a branch highlighted in gold to remove an obstruction or reflector."
+          : "No pruning actions remain. Press 1 to aim the reflector and route the beam.";
+      }
+
+      const nextReceiverIndex = state.receiverProgress[state.currentLevel].findIndex(
+        (receiver) => !receiver.activated,
+      );
+      if (nextReceiverIndex < 0) {
+        return "All light targets are charged. Keep clear of the active knots.";
+      }
+      const receiver = level.receivers[nextReceiverIndex];
+      const route = this.opticalScene.routes.find((entry) => entry.id === receiver.id);
+      if (route && route.reached) {
+        return `Keep the reflected beam on ${receiver.label}; hold it there until the charge fills.`;
+      }
+      if (this.opticalScene.mirrorReflection) {
+        return `Adjust the reflector and follow the beam toward ${receiver.label}. A gold bumper can redirect it.`;
+      }
+      return `Aim the reflector toward incoming light, then guide its reflection to ${receiver.label}.`;
+    }
+
     updateAccessibleStatus() {
       let message;
       if (state.gameState === "MENU") {
@@ -4213,6 +4276,10 @@
           } else {
             message += " Tutorial complete.";
           }
+        }
+        message += " Press H to toggle a hint.";
+        if (state.showHint) {
+          message += ` Hint: ${this.getHint()}`;
         }
       } else if (state.gameState === "PAUSED") {
         message = state.pausedByVisibility
@@ -4280,6 +4347,7 @@
           state.toolFeedbackTime,
           state.routeFeedback,
           state.routeFeedbackTime,
+          state.showHint ? this.getHint() : "",
         );
       }
       this.hud.renderMenu(this.input.pointerPosition);
