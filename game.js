@@ -201,6 +201,7 @@
     ["P / Escape", "Pause the garden; resume when you are ready."],
     ["R", "Restart the current terrace."],
     ["H", "Toggle a context-aware hint while playing."],
+    ["Z / Y", "Undo or redo the last player action."],
     ["M", "Mute or restore the garden's generated sounds."],
     ["F3", "Show collision boundaries for debugging."],
   ];
@@ -290,6 +291,8 @@
     "F3",
     "KeyM",
     "KeyH",
+    "KeyZ",
+    "KeyY",
     "Enter",
     "Escape",
     "KeyP",
@@ -3077,7 +3080,7 @@
       const controlY = level.tutorial.length > 2 ? 145 : 129;
       context.fillText("W/S or ↑/↓ DRIVE   ·   A/D STEER   ·   MOUSE AIM", 40, controlY);
       context.fillText(
-        `SPACE ${vehicle.state.reflectorLocked ? "UNLOCK" : "LOCK"} AIM   ·   P PAUSE   ·   R RESTART   ·   H HINT`,
+        `SPACE ${vehicle.state.reflectorLocked ? "UNLOCK" : "LOCK"} AIM · P PAUSE · R RESTART · H HINT · Z UNDO · Y REDO`,
         40,
         controlY + 15,
       );
@@ -3598,6 +3601,10 @@
       this.audio.volume = state.audioVolume;
       this.audio.setMusicEnabled(state.musicEnabled);
       this.opticalScene = this.optics.getScene(LEVELS[0], this.vehicle);
+      this.undoActions = [];
+      this.redoActions = [];
+      this.pendingAimAction = null;
+      this.pendingAimChangedAt = 0;
       this.previousBumperSignature = "";
       this.previousHazardStates = [];
       this.reflectorSoundCooldown = 0;
@@ -3709,6 +3716,12 @@
         return;
       }
 
+      if (pressed.has("KeyZ")) {
+        this.undoAction();
+      }
+      if (pressed.has("KeyY")) {
+        this.redoAction();
+      }
       if (pressed.has("KeyH")) {
         state.showHint = !state.showHint;
       }
@@ -3720,20 +3733,29 @@
         return;
       }
       if (pressed.has("Space")) {
+        this.flushPendingAimAction();
+        const beforeAction = this.captureActionState();
         state.vehicle.reflectorLocked = !state.vehicle.reflectorLocked;
         if (state.vehicle.reflectorLocked) {
           state.vehicle.targetReflectorRotation = state.vehicle.reflectorRotation;
         }
+        this.recordAction(beforeAction);
       }
       if (pressed.has("Digit1")) {
+        this.flushPendingAimAction();
+        const beforeAction = this.captureActionState();
         state.activeTool = "reflector";
         state.toolFeedback = "Reflector selected — move the mouse to aim";
         state.toolFeedbackTime = 2.4;
+        this.recordAction(beforeAction);
       }
       if (pressed.has("Digit2")) {
+        this.flushPendingAimAction();
+        const beforeAction = this.captureActionState();
         state.activeTool = "pruner";
         state.toolFeedback = "Pruning shears selected — click a warning knot";
         state.toolFeedbackTime = 2.4;
+        this.recordAction(beforeAction);
       }
       this.updateGameplay(deltaTime);
     }
@@ -3741,6 +3763,7 @@
     handleKeyboard(pressed) {
       const pauseKey = pressed.has("Escape") || pressed.has("KeyP");
       if (state.gameState === "PLAYING" && pauseKey) {
+        this.flushPendingAimAction();
         state.pausedByVisibility = false;
         this.transitionTo("PAUSED");
         this.stopEngineSound();
@@ -3857,10 +3880,131 @@
       }
     }
 
+    captureActionState() {
+      const levelIndex = state.currentLevel;
+      return {
+        levelIndex,
+        activeTool: state.activeTool,
+        reflectorRotation: state.vehicle.reflectorRotation,
+        targetReflectorRotation: state.vehicle.targetReflectorRotation,
+        reflectorLocked: state.vehicle.reflectorLocked,
+        prunedCanopies: Array.from(state.prunedCanopies[levelIndex]),
+      };
+    }
+
+    recordAction(beforeAction, metadata = {}) {
+      const afterAction = this.captureActionState();
+      const scoreDelta = metadata.scoreDelta || 0;
+      const hazardTime = metadata.hazardTime || null;
+      if (
+        JSON.stringify(beforeAction) === JSON.stringify(afterAction) &&
+        scoreDelta === 0 &&
+        !hazardTime
+      ) {
+        return;
+      }
+      this.undoActions.push({ before: beforeAction, after: afterAction, scoreDelta, hazardTime });
+      if (this.undoActions.length > 50) {
+        this.undoActions.shift();
+      }
+      this.redoActions.length = 0;
+    }
+
+    flushPendingAimAction() {
+      if (!this.pendingAimAction) {
+        return;
+      }
+      this.recordAction(this.pendingAimAction);
+      this.pendingAimAction = null;
+      this.pendingAimChangedAt = 0;
+    }
+
+    applyActionState(action, feedback, hazardTime = null) {
+      if (action.levelIndex !== state.currentLevel) {
+        return false;
+      }
+      const targetChanged =
+        action.targetReflectorRotation !== state.vehicle.targetReflectorRotation;
+      state.activeTool = action.activeTool;
+      state.vehicle.reflectorRotation = action.reflectorRotation;
+      state.vehicle.targetReflectorRotation = action.targetReflectorRotation;
+      state.vehicle.reflectorLocked = action.reflectorLocked;
+      if (targetChanged) {
+        this.input.pointerPosition = null;
+      }
+      const pruned = state.prunedCanopies[state.currentLevel];
+      pruned.clear();
+      action.prunedCanopies.forEach((id) => pruned.add(id));
+      state.pruneBursts.length = 0;
+      if (hazardTime !== null) {
+        this.hazardManager.levelTimes[state.currentLevel] = hazardTime;
+      }
+      this.hazards = this.hazardManager.update(state.currentLevel, 0);
+      this.previousHazardStates.length = this.hazards.length;
+      for (let index = 0; index < this.hazards.length; index += 1) {
+        this.previousHazardStates[index] = this.hazards[index].state;
+      }
+      this.updateCollisionList();
+      this.opticalScene = this.optics.getScene(this.levelManager.currentLevel, this.vehicle);
+      this.lastReflectorTarget = state.vehicle.targetReflectorRotation;
+      this.previousBumperSignature = "";
+      state.toolFeedback = feedback;
+      state.toolFeedbackTime = 1.8;
+      return true;
+    }
+
+    undoAction() {
+      this.flushPendingAimAction();
+      const action = this.undoActions.pop();
+      if (!action) {
+        state.toolFeedback = "Nothing to undo";
+        state.toolFeedbackTime = 1.4;
+        return;
+      }
+      if (this.applyActionState(
+        action.before,
+        "Action undone",
+        action.hazardTime ? action.hazardTime.before : null,
+      )) {
+        state.score -= action.scoreDelta;
+        this.redoActions.push(action);
+      }
+    }
+
+    redoAction() {
+      this.flushPendingAimAction();
+      const action = this.redoActions.pop();
+      if (!action) {
+        state.toolFeedback = "Nothing to redo";
+        state.toolFeedbackTime = 1.4;
+        return;
+      }
+      if (this.applyActionState(
+        action.after,
+        "Action redone",
+        action.hazardTime ? action.hazardTime.after : null,
+      )) {
+        state.score += action.scoreDelta;
+        this.undoActions.push(action);
+      }
+    }
+
     updateGameplay(deltaTime) {
       state.toolFeedbackTime = Math.max(0, state.toolFeedbackTime - deltaTime);
       state.collisionFlash = Math.max(0, state.collisionFlash - deltaTime * 2.8);
+      const targetBeforeAim = state.vehicle.targetReflectorRotation;
       this.vehicle.aimAt(this.input.pointerPosition);
+      if (Math.abs(state.vehicle.targetReflectorRotation - targetBeforeAim) > 0.0001) {
+        if (!this.pendingAimAction) {
+          this.pendingAimAction = this.captureActionState();
+        }
+        this.pendingAimChangedAt = state.elapsedTime;
+      } else if (
+        this.pendingAimAction &&
+        state.elapsedTime - this.pendingAimChangedAt >= 0.3
+      ) {
+        this.flushPendingAimAction();
+      }
       if (state.currentLevel === 0) {
         const tutorial = state.tutorialProgress;
         if (
@@ -3980,6 +4124,9 @@
     }
 
     interactAt(position) {
+      this.flushPendingAimAction();
+      const beforeAction = this.captureActionState();
+      const beforeHazardTime = this.hazardManager.levelTimes[state.currentLevel];
       if (state.activeTool === "reflector") {
         const pivot = this.vehicle.getPivotPosition();
         if (Math.hypot(position.x - pivot.x, position.y - pivot.y) < 48) {
@@ -3989,6 +4136,7 @@
             ? "Reflector angle locked"
             : "Reflector angle unlocked";
           state.toolFeedbackTime = 1.8;
+          this.recordAction(beforeAction);
         }
         return;
       }
@@ -4028,6 +4176,7 @@
           this.audio.play("prune", this.audio.panForX(position.x));
           state.toolFeedback = `${surface.type === "bumper" ? "Reflective" : "Blocking"} branch pruned`;
           state.toolFeedbackTime = 2;
+          this.recordAction(beforeAction, { scoreDelta: 100 });
           return;
         }
       }
@@ -4047,6 +4196,12 @@
           this.audio.play("prune", this.audio.panForX(position.x));
           state.toolFeedback = "Knot pruned — path is clear";
           state.toolFeedbackTime = 2;
+          this.recordAction(beforeAction, {
+            hazardTime: {
+              before: beforeHazardTime,
+              after: this.hazardManager.levelTimes[state.currentLevel],
+            },
+          });
           return;
         }
       }
@@ -4091,6 +4246,10 @@
       state.selectedLevel = index;
       state.showHint = false;
       state.tutorialProgress = LEVELS[index].tutorial.map(() => index !== 0);
+      this.undoActions.length = 0;
+      this.redoActions.length = 0;
+      this.pendingAimAction = null;
+      this.pendingAimChangedAt = 0;
       state.outcome = "playing";
       state.levelTime = 0;
       state.score = 0;
