@@ -593,6 +593,15 @@
       const incoming = this.normalize(this.subtract(vertex, source));
       const trace = this.traceMultipleReflections(source, incoming, surfaces, 6, level.receivers);
       const receiverCharged = trace.receiverHits.length > 0;
+      const routes = level.receivers.map((receiver) => {
+        const hit = trace.receiverHits.find((entry) => entry.id === receiver.id);
+        return {
+          id: receiver.id,
+          reached: Boolean(hit),
+          bounceCount: hit ? hit.bumperBounces : 0,
+          point: hit ? hit.point : null,
+        };
+      });
 
       return {
         source,
@@ -602,6 +611,7 @@
         mirrorReflection: trace.reflections.find((reflection) => reflection.surfaceIndex === 0) || null,
         blockerImpacts: trace.blockerImpacts,
         receiverHits: trace.receiverHits,
+        routes,
         bumperBounces: trace.bumperBounces,
         receiverCharged,
         aligned: receiverCharged,
@@ -1219,6 +1229,7 @@
       this.drawReflectiveObjectMarkers(level, elapsedTime, level.accent);
       this.drawBeamBlockers(level);
       this.drawBeam(scene, elapsedTime);
+      this.drawRoutingPaths(scene, elapsedTime, level.accent);
       this.drawMirrorReflection(scene, elapsedTime, level.accent);
       this.drawReflectionGuides(scene, level.accent);
       this.drawWallImpacts(scene, elapsedTime, level.accent);
@@ -1785,6 +1796,30 @@
       context.restore();
     }
 
+    drawRoutingPaths(scene, elapsedTime, accent) {
+      const context = this.context;
+      scene.routes.forEach((route, index) => {
+        if (!route.reached || !route.point) {
+          return;
+        }
+        const pulse = 0.45 + (Math.sin(elapsedTime * 5 + index) + 1) * 0.18;
+        context.save();
+        context.globalAlpha = pulse;
+        context.strokeStyle = accent;
+        context.lineWidth = 1.2;
+        context.setLineDash([2, 5]);
+        context.beginPath();
+        context.arc(route.point.x, route.point.y, 20 + pulse * 6, 0, Math.PI * 2);
+        context.stroke();
+        context.setLineDash([]);
+        context.fillStyle = "#fff4be";
+        context.beginPath();
+        context.arc(route.point.x, route.point.y, 2.2, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      });
+    }
+
     drawWallImpacts(scene, elapsedTime, accent) {
       const context = this.context;
       scene.reflections.forEach((reflection, index) => {
@@ -1911,7 +1946,8 @@
         const status = progress.find((node) => node.id === receiver.id);
         const charge = status ? status.charge : 0;
         const activated = status ? status.activated : false;
-        const hit = scene.receiverHits.some((entry) => entry.id === receiver.id);
+        const route = scene.routes.find((entry) => entry.id === receiver.id);
+        const hit = Boolean(route && route.reached);
         const pulse = activated
           ? 0.76 + Math.sin((elapsedTime - status.activatedAt) * 4) * 0.18
           : 0.4 + charge * 0.004;
