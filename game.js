@@ -667,12 +667,15 @@
           };
         }
 
-        const outgoing = this.reflect(rayDirection, closestHit.normal);
+        const reflection = this.reflectRay(rayDirection, closestHit.normal);
+        const outgoing = reflection.direction;
         reflections.push({
           point: closestHit.point,
           normal: closestHit.normal,
           incoming: rayDirection,
           outgoing,
+          incidenceCosine: reflection.incidenceCosine,
+          incidenceAngle: reflection.incidenceAngle,
           surfaceIndex: closestHit.surfaceIndex,
           type: surface.type,
         });
@@ -795,12 +798,22 @@
       return null;
     }
 
-    reflect(direction, normal) {
+    reflectRay(direction, normal) {
       const incoming = this.normalize(direction);
       const surfaceNormal = this.normalize(normal);
-      return this.normalize(
+      const incidenceCosine = Math.max(-1, Math.min(1, this.dot(incoming, surfaceNormal)));
+      const directionOut = this.normalize(
         this.subtract(incoming, this.scale(surfaceNormal, 2 * this.dot(incoming, surfaceNormal))),
       );
+      return {
+        direction: directionOut,
+        incidenceCosine,
+        incidenceAngle: Math.acos(Math.abs(incidenceCosine)),
+      };
+    }
+
+    reflect(direction, normal) {
+      return this.reflectRay(direction, normal).direction;
     }
 
     normalize(vector) {
@@ -1196,6 +1209,7 @@
       this.drawBeamBlockers(level);
       this.drawBeam(scene, elapsedTime);
       this.drawMirrorReflection(scene, elapsedTime, level.accent);
+      this.drawReflectionGuides(scene, level.accent);
       this.drawWallImpacts(scene, elapsedTime, level.accent);
       this.drawTargetBeds(level.receivers, receiverProgress, elapsedTime, level.accent);
       this.drawReceivers(level.receivers, receiverProgress, scene, elapsedTime, level.accent);
@@ -1749,6 +1763,32 @@
       context.arc(point.x + outgoing.x * 31, point.y + outgoing.y * 31, 2, 0, Math.PI * 2);
       context.fill();
       context.restore();
+    }
+
+    drawReflectionGuides(scene, accent) {
+      const context = this.context;
+      scene.reflections.forEach((reflection) => {
+        if (reflection.surfaceIndex === 0) {
+          return;
+        }
+        const { point, normal, outgoing } = reflection;
+        context.save();
+        context.globalAlpha = 0.34;
+        context.strokeStyle = accent;
+        context.lineWidth = 1;
+        context.setLineDash([2, 4]);
+        context.beginPath();
+        context.moveTo(point.x - normal.x * 16, point.y - normal.y * 16);
+        context.lineTo(point.x + normal.x * 16, point.y + normal.y * 16);
+        context.stroke();
+        context.setLineDash([]);
+        context.globalAlpha = 0.6;
+        context.beginPath();
+        context.moveTo(point.x, point.y);
+        context.lineTo(point.x + outgoing.x * 18, point.y + outgoing.y * 18);
+        context.stroke();
+        context.restore();
+      });
     }
 
     drawReceivers(receivers, progress, scene, elapsedTime, accent) {
