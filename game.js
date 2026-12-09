@@ -1340,6 +1340,7 @@
       this.drawBonsai(level, BONSAI_TREES[1], elapsedTime);
       this.drawBonsai(level, BONSAI_TREES[2], elapsedTime);
       this.drawGardenDetails(level, elapsedTime);
+      this.drawGardenLanterns(level, elapsedTime);
       this.drawBranchKnots(hazards, elapsedTime, level.accent);
       this.drawBumperWalls(level, elapsedTime, level.accent);
       this.drawReflectiveObjectMarkers(level, elapsedTime, level.accent);
@@ -2340,6 +2341,101 @@
       context.bezierCurveTo(249, 443, 353, 457, 477, 447);
       context.bezierCurveTo(625, 436, 730, 454, 899, 443);
       context.stroke();
+    }
+
+    drawGardenLanterns(level, elapsedTime) {
+      const context = this.context;
+      const lanterns = [
+        { x: 91, y: 357, scale: 0.78, phase: 0 },
+        { x: 881, y: 349, scale: 0.84, phase: 1.7 },
+      ];
+      const stone = level.night ? "#65756d" : "#887c61";
+      const stoneLight = level.night ? "#a3b2a1" : "#b8a77c";
+      const stoneShade = level.night ? "#344944" : "#554b3c";
+
+      lanterns.forEach((lantern) => {
+        const flicker = 0.82 + Math.sin(elapsedTime * 2.1 + lantern.phase) * 0.08;
+        const glow = context.createRadialGradient(
+          lantern.x,
+          lantern.y - 42 * lantern.scale,
+          2,
+          lantern.x,
+          lantern.y - 42 * lantern.scale,
+          42 * lantern.scale,
+        );
+        glow.addColorStop(
+          0,
+          level.night
+            ? `rgba(182, 232, 214, ${0.19 * flicker})`
+            : `rgba(255, 224, 153, ${0.2 * flicker})`,
+        );
+        glow.addColorStop(1, "rgba(255, 224, 153, 0)");
+        context.fillStyle = glow;
+        context.beginPath();
+        context.arc(lantern.x, lantern.y - 42 * lantern.scale, 42 * lantern.scale, 0, Math.PI * 2);
+        context.fill();
+
+        context.save();
+        context.translate(lantern.x, lantern.y);
+        context.scale(lantern.scale, lantern.scale);
+        context.fillStyle = "rgba(8, 17, 15, 0.24)";
+        context.beginPath();
+        context.ellipse(0, 3, 19, 4, 0, 0, Math.PI * 2);
+        context.fill();
+
+        context.fillStyle = stoneShade;
+        context.fillRect(-11, -4, 22, 4);
+        context.fillStyle = stone;
+        context.beginPath();
+        context.moveTo(-9, -4);
+        context.lineTo(-7, -9);
+        context.lineTo(7, -9);
+        context.lineTo(9, -4);
+        context.closePath();
+        context.fill();
+        context.fillStyle = stoneLight;
+        context.fillRect(-3, -29, 6, 20);
+        context.fillStyle = stone;
+        context.fillRect(-8, -39, 16, 11);
+
+        context.fillStyle = level.night
+          ? `rgba(199, 240, 218, ${0.8 * flicker})`
+          : `rgba(255, 224, 153, ${0.86 * flicker})`;
+        context.fillRect(-4, -36, 8, 6);
+        context.fillStyle = stoneShade;
+        context.beginPath();
+        context.moveTo(-14, -39);
+        context.lineTo(-10, -45);
+        context.lineTo(10, -45);
+        context.lineTo(14, -39);
+        context.lineTo(0, -37);
+        context.closePath();
+        context.fill();
+        context.fillStyle = stoneLight;
+        context.beginPath();
+        context.moveTo(-16, -45);
+        context.lineTo(-12, -51);
+        context.lineTo(12, -51);
+        context.lineTo(16, -45);
+        context.closePath();
+        context.fill();
+        context.fillStyle = stone;
+        context.beginPath();
+        context.moveTo(-8, -51);
+        context.lineTo(0, -58);
+        context.lineTo(8, -51);
+        context.closePath();
+        context.fill();
+        context.strokeStyle = level.night
+          ? "rgba(208, 229, 200, 0.34)"
+          : "rgba(245, 231, 183, 0.4)";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(-10, -50);
+        context.lineTo(10, -50);
+        context.stroke();
+        context.restore();
+      });
     }
 
     drawForegroundFoliage(level, elapsedTime) {
