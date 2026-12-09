@@ -3062,7 +3062,7 @@
         context.textAlign = "center";
         context.font = "12px Trebuchet MS, sans-serif";
         context.fillText(
-          `Score  ${String(state.score).padStart(4, "0")}    Â·    Retry the terrace to restore the route`,
+          `Score  ${String(state.score).padStart(4, "0")}    ·    Retry the terrace to restore the route`,
           WIDTH / 2,
           270,
         );
@@ -3138,7 +3138,7 @@
       if (!locked) {
         const objectiveCount = state.completedObjectives[index].length;
         context.fillText(
-          `Score  ${String(state.bestScores[index]).padStart(4, "0")}  Â·  Objectives ${objectiveCount}/${level.receivers.length}`,
+          `Score  ${String(state.bestScores[index]).padStart(4, "0")}  ·  Objectives ${objectiveCount}/${level.receivers.length}`,
           x + width / 2,
           y + 140,
         );
@@ -3176,7 +3176,7 @@
         282,
       );
       context.fillStyle = "#c8d8ba";
-      context.fillText(`Score  ${String(state.score).padStart(4, "0")}    Â·    Terrace complete`, WIDTH / 2, 306);
+      context.fillText(`Score  ${String(state.score).padStart(4, "0")}    ·    Terrace complete`, WIDTH / 2, 306);
       context.restore();
     }
 
