@@ -19,7 +19,14 @@
     try {
       const saved = window.localStorage.getItem(SAVE_KEY);
       if (!saved) {
-        return { unlockedLevel: 0, bestTimes: [null, null], muted: false, audioVolume: 0.72 };
+        return {
+          unlockedLevel: 0,
+          bestTimes: LEVELS.map(() => null),
+          bestScores: LEVELS.map(() => 0),
+          completedObjectives: LEVELS.map(() => []),
+          muted: false,
+          audioVolume: 0.72,
+        };
       }
 
       const parsed = JSON.parse(saved);
@@ -32,6 +39,19 @@
             ? Math.max(0, parsed.bestTimes[index])
             : null,
         ),
+        bestScores: LEVELS.map((_, index) =>
+          Number.isFinite(parsed.bestScores && parsed.bestScores[index])
+            ? Math.max(0, parsed.bestScores[index])
+            : 0,
+        ),
+        completedObjectives: LEVELS.map((level, index) => {
+          const savedObjectives = Array.isArray(parsed.completedObjectives && parsed.completedObjectives[index])
+            ? parsed.completedObjectives[index]
+            : [];
+          return level.receivers
+            .map((receiver) => receiver.id)
+            .filter((id) => savedObjectives.includes(id));
+        }),
         muted: typeof parsed.muted === "boolean" ? parsed.muted : false,
         audioVolume: Number.isFinite(parsed.audioVolume)
           ? Math.max(0, Math.min(1, parsed.audioVolume))
@@ -39,7 +59,14 @@
       };
     } catch (error) {
       console.warn("Could not read saved game progress; starting with defaults.", error);
-      return { unlockedLevel: 0, bestTimes: [null, null], muted: false, audioVolume: 0.72 };
+      return {
+        unlockedLevel: 0,
+        bestTimes: LEVELS.map(() => null),
+        bestScores: LEVELS.map(() => 0),
+        completedObjectives: LEVELS.map(() => []),
+        muted: false,
+        audioVolume: 0.72,
+      };
     }
   }
 
@@ -50,6 +77,8 @@
         JSON.stringify({
           unlockedLevel: state.unlockedLevel,
           bestTimes: state.bestTimes,
+          bestScores: state.bestScores,
+          completedObjectives: state.completedObjectives,
           muted: state.muted,
           audioVolume: state.audioVolume,
         }),
@@ -189,6 +218,8 @@
     outcome: "playing",
     unlockedLevel: savedProgress.unlockedLevel,
     bestTimes: savedProgress.bestTimes,
+    bestScores: savedProgress.bestScores,
+    completedObjectives: savedProgress.completedObjectives,
     muted: savedProgress.muted,
     audioVolume: savedProgress.audioVolume,
     debugCollisions: false,
@@ -1049,6 +1080,11 @@
           node.activatedAt = state.elapsedTime;
           this.activatedThisFrame = true;
           state.score += 250;
+          const completed = state.completedObjectives[levelIndex];
+          if (!completed.includes(node.id)) {
+            completed.push(node.id);
+            saveProgress();
+          }
           state.routeFeedback = `${receiver.label || receiver.id} activated`;
           state.routeFeedbackTime = 2;
         }
@@ -3077,6 +3113,14 @@
         x + width / 2,
         y + 112,
       );
+      if (!locked) {
+        const objectiveCount = state.completedObjectives[index].length;
+        context.fillText(
+          `Score  ${String(state.bestScores[index]).padStart(4, "0")}  Â·  Objectives ${objectiveCount}/${level.receivers.length}`,
+          x + width / 2,
+          y + 140,
+        );
+      }
       context.fillStyle = locked ? "#807f6f" : level.accent;
       context.font = "600 11px Trebuchet MS, sans-serif";
       context.fillText(locked ? "LOCKED" : "CLICK TO BEGIN", x + width / 2, y + 174);
@@ -3693,9 +3737,11 @@
       this.stopEngineSound();
       if (outcome === "victory") {
         const previousBest = state.bestTimes[state.currentLevel];
+        const previousBestScore = state.bestScores[state.currentLevel];
         if (previousBest === null || state.levelTime < previousBest) {
           state.bestTimes[state.currentLevel] = state.levelTime;
         }
+        state.bestScores[state.currentLevel] = Math.max(previousBestScore, state.score);
         if (state.currentLevel < LEVELS.length - 1) {
           state.unlockedLevel = Math.max(state.unlockedLevel, state.currentLevel + 1);
         }
