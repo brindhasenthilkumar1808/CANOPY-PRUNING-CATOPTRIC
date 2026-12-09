@@ -1353,6 +1353,7 @@
       this.drawWallImpacts(scene, elapsedTime, level.accent);
       this.drawTargetBeds(level.receivers, receiverProgress, elapsedTime, level.accent);
       this.drawReceivers(level.receivers, receiverProgress, scene, elapsedTime, level.accent);
+      this.drawReceiverParticles(level.receivers, receiverProgress, elapsedTime, level.accent);
       this.drawVehicle(vehicle, level, elapsedTime);
       this.drawCollisionFlash(vehicle.state.position.y, collisionFlash, collisionFlashX, level.accent);
       this.drawPlayer(player);
@@ -2130,6 +2131,46 @@
           0,
           receiver.radius + 16,
         );
+        context.restore();
+      });
+    }
+
+    drawReceiverParticles(receivers, progress, elapsedTime, accent) {
+      const context = this.context;
+      receivers.forEach((receiver, receiverIndex) => {
+        const status = progress[receiverIndex];
+        if (!status || status.activatedAt === null) {
+          return;
+        }
+
+        const age = elapsedTime - status.activatedAt;
+        const lifetime = 2.8;
+        if (age < 0 || age >= lifetime) {
+          return;
+        }
+        const fade = 1 - age / lifetime;
+        context.save();
+        for (let particle = 0; particle < 20; particle += 1) {
+          const angle = particle * 2.399 + receiverIndex * 0.7;
+          const speed = 24 + (particle % 5) * 7;
+          const distance = age * speed;
+          const x = receiver.x + Math.cos(angle + age * 0.18) * distance;
+          const y = receiver.y + Math.sin(angle) * distance - age * age * (14 + particle % 4 * 3);
+          const radius = 1.1 + (particle % 3) * 0.65;
+          context.globalAlpha = fade * (0.45 + (particle % 4) * 0.12);
+          context.fillStyle = particle % 5 === 0 ? "#fff2be" : accent;
+          context.beginPath();
+          context.ellipse(
+            x,
+            y,
+            radius * (particle % 2 ? 1.8 : 1),
+            radius * 0.65,
+            angle + age,
+            0,
+            Math.PI * 2,
+          );
+          context.fill();
+        }
         context.restore();
       });
     }
