@@ -2025,6 +2025,14 @@
       context.fill();
       context.shadowBlur = 0;
 
+      const ripple = (elapsedTime * 0.72) % 1;
+      context.globalAlpha = (1 - ripple) * 0.52;
+      context.strokeStyle = accent;
+      context.lineWidth = 1.2;
+      context.beginPath();
+      context.arc(point.x, point.y, 4 + ripple * 22, 0, Math.PI * 2);
+      context.stroke();
+
       context.globalAlpha = 0.34;
       context.strokeStyle = "#fff1bd";
       context.lineWidth = 1;
@@ -2045,6 +2053,24 @@
       context.fillStyle = accent;
       context.beginPath();
       context.arc(point.x + outgoing.x * 31, point.y + outgoing.y * 31, 2, 0, Math.PI * 2);
+      context.fill();
+
+      const glintTravel = (elapsedTime * 0.55) % 1;
+      const glintDistance = 7 + glintTravel * 30;
+      context.globalAlpha = 1 - glintTravel;
+      context.fillStyle = "#fff8d8";
+      context.shadowColor = accent;
+      context.shadowBlur = 8;
+      context.beginPath();
+      context.ellipse(
+        point.x + outgoing.x * glintDistance,
+        point.y + outgoing.y * glintDistance,
+        3.5,
+        1.2,
+        Math.atan2(outgoing.y, outgoing.x),
+        0,
+        Math.PI * 2,
+      );
       context.fill();
       context.restore();
     }
