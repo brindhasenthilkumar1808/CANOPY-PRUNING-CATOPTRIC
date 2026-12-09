@@ -2848,6 +2848,7 @@
           this.drawButton("levels", "LEVEL SELECT", 330, 282, 300, 48, pointer);
           this.drawButton("instructions", "CONTROLS & INSTRUCTIONS", 330, 340, 300, 48, pointer);
           this.drawButton("audio", "AUDIO SETTINGS", 330, 398, 300, 48, pointer);
+          this.drawButton("exit", "EXIT", 330, 454, 300, 34, pointer);
           context.save();
           context.fillStyle = "#b8c5a5";
           context.textAlign = "center";
@@ -2858,7 +2859,7 @@
           this.drawModal("A quiet hand, a redirected sun", "Controls & garden guide", 180, 95, 600, 410);
           this.drawInstructionLines(CONTROL_INSTRUCTIONS, 248, 188);
           this.drawButton("back", "BACK TO MENU", 380, 442, 200, 42, pointer);
-        } else {
+        } else if (state.menuPanel === "audio") {
           this.drawModal("Sound of the garden", "Audio settings", 210, 125, 540, 350);
           context.save();
           context.fillStyle = "#e7e1bf";
@@ -2882,6 +2883,16 @@
           this.addHitRegion("volume", 320, 295, 320, 42);
           this.drawButton("toggle-mute", state.muted ? "UNMUTE" : "MUTE", 365, 355, 110, 44, pointer);
           this.drawButton("back", "BACK TO MENU", 485, 355, 150, 44, pointer);
+        } else {
+          this.drawModal("Leave the garden?", "Your progress is safely stored in this browser.", 240, 175, 480, 250);
+          context.save();
+          context.fillStyle = "#c6d2b9";
+          context.textAlign = "center";
+          context.font = "13px Trebuchet MS, sans-serif";
+          context.fillText("Close this tab when you are ready to leave.", WIDTH / 2, 270);
+          context.restore();
+          this.drawButton("back", "KEEP PLAYING", 300, 330, 160, 44, pointer);
+          this.drawButton("confirm-exit", "EXIT GAME", 500, 330, 160, 44, pointer);
         }
       } else if (state.gameState === "LEVEL_SELECT") {
         this.drawModal("Choose your terrace", "Select an unlocked garden to begin.", 140, 88, 680, 424);
@@ -3282,6 +3293,9 @@
       } else if (action === "instructions" || action === "audio") {
         state.menuPanel = action;
         state.transitionAlpha = 0;
+      } else if (action === "exit") {
+        state.menuPanel = "exit";
+        state.transitionAlpha = 0;
       } else if (action === "back") {
         if (state.gameState === "MENU") {
           state.menuPanel = "main";
@@ -3304,6 +3318,8 @@
         this.startLevel(state.currentLevel + 1);
       } else if (action === "return-menu") {
         this.returnToMenu();
+      } else if (action === "confirm-exit") {
+        window.close();
       }
     }
 
